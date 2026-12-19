@@ -251,8 +251,8 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
 .el-row { display: grid; grid-template-columns: 76px 1fr 96px; align-items: center; gap: 10px; font-size: 12.5px; }
 .el-name { font-weight: 700; font-family: var(--font-serif); font-size: 14px; }
 .el-name.en { font-family: var(--font-sans); font-size: 12px; font-weight: 600; }
-.el-track { height: 8px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
-.el-fill { height: 100%; border-radius: 999px; min-width: 2px; }
+.el-track { display: block; height: 8px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
+.el-fill { display: block; height: 100%; border-radius: 999px; min-width: 2px; }
 .el-fill.el-wood { background: var(--el-wood); }
 .el-fill.el-fire { background: var(--el-fire); }
 .el-fill.el-earth { background: var(--el-earth); }
@@ -293,16 +293,16 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
 .cand-score { flex: none; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .score-num { font-family: var(--font-serif); font-size: clamp(26px, 4vw, 34px); font-weight: 700; line-height: 1; color: var(--seal-dark); }
 .score-max { font-size: 11.5px; color: var(--muted); margin-top: -3px; }
-.score-track { width: 108px; height: 6px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
-.score-fill { height: 100%; background: linear-gradient(90deg, var(--seal), #d76a55); border-radius: 999px; }
+.score-track { display: block; width: 108px; height: 6px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
+.score-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--seal), #d76a55); border-radius: 999px; }
 
 .cand-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px 26px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-2); }
 .sub-head { margin: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .bd-list { display: flex; flex-direction: column; gap: 7px; }
 .bd-row { display: grid; grid-template-columns: 96px 1fr 62px; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
 .bd-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bd-track { height: 6px; background: var(--line-2); border-radius: 999px; overflow: hidden; }
-.bd-fill { height: 100%; border-radius: 999px; background: var(--gold); }
+.bd-track { display: block; height: 6px; background: var(--line-2); border-radius: 999px; overflow: hidden; }
+.bd-fill { display: block; height: 100%; border-radius: 999px; background: var(--gold); }
 .bd-fill.is-phonetic { background: var(--seal); }
 .bd-fill.is-saju { background: var(--ok); }
 .bd-fill.is-sound { background: var(--el-water); }
