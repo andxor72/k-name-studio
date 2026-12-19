@@ -1431,12 +1431,12 @@
       var gs = gridKeys.map(function (k) { return grids[k].label + ' ' + grids[k].number + ' ' + grids[k].grade; }).join(', ');
       var gsEn = gridKeys.map(function (k) { return GRID_LABEL_EN[k] + ' ' + grids[k].number + ' ' + (GRADE_EN[grids[k].grade] || grids[k].grade); }).join(', ');
       var basisKo = ctx.strokes_basis === 'won' ? '원획' : '필획';
-      var basisEn = ctx.strokes_basis === 'won' ? 'won-stroke' : 'fil-stroke';
+      var basisEn = ctx.strokes_basis === 'won' ? 'won-stroke basis' : 'fil-stroke basis';
       reasons.push('수리(' + basisKo + ' 기준): ' + gs);
-      reasonsEn.push('Numerology (' + basisEn + ' stroke basis): ' + gsEn);
+      reasonsEn.push('Numerology (' + basisEn + '): ' + gsEn);
       detail.suri = { basis: ctx.strokes_basis, grids: { won: grids.won.number, hyeong: grids.hyeong.number, i: grids.i.number, jeong: grids.jeong.number }, grades: { won: grids.won.grade, hyeong: grids.hyeong.grade, i: grids.i.grade, jeong: grids.jeong.grade } };
       warnings.push('수리는 ' + basisKo + ' 기준, 유파에 따라 다름');
-      warningsEn.push('Numerology uses the ' + basisEn + ' stroke basis; schools differ');
+      warningsEn.push('Numerology uses the ' + basisEn + '; schools differ');
     } else if (sc.neutral) {
       warnings.push('수리 해당 없음(순우리말·한자 없음) — 중립 점수');
       warningsEn.push('4-grid numerology not applicable (pure Korean / no Hanja) — neutral score');

@@ -630,7 +630,7 @@
     tags.push('<span class="tag">' + esc(t('res.gender.' + c.gender)) + '</span>');
     tags.push('<span class="tag">' + esc(t('res.source.' + c.source)) + '</span>');
     (c.vibes || []).slice(0, 2).forEach(function (v) {
-      if (v === 'native' && c.source === 'native') return;
+      if (v === 'native' && c.source !== 'native') return;
       tags.push('<span class="tag">' + esc(t('form.vibe.' + v)) + '</span>');
     });
 
