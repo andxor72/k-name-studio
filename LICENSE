@@ -1,0 +1,58 @@
+K-NAME-SKILL LICENSE
+Version 1.0 — Personal / Research / Non-Commercial Free; Commercial Use by Written Agreement Only
+
+Copyright (c) 2026 andxor72
+
+This license applies to the software, data tables, and documentation in this repository
+(the "Work"). By using, copying, or distributing the Work, you agree to these terms.
+
+1. FREE NON-COMMERCIAL USE
+   You are granted a free, worldwide, non-exclusive, non-transferable license to use,
+   copy, modify, and share the Work for personal, research, educational, and other
+   non-commercial purposes, provided that this LICENSE file and the copyright notice
+   are kept with any copy or derivative.
+
+2. COMMERCIAL USE REQUIRES A PRIOR WRITTEN AGREEMENT
+   "Commercial use" means any use that is intended for or results in commercial
+   advantage or monetary compensation, including without limitation:
+     - use in or by a commercial website or web service;
+     - paid Software-as-a-Service (SaaS), hosted APIs, or subscription services;
+     - embedding or bundling the Work in a commercial product, app, or device;
+     - redistribution, resale, sublicensing, or white-labeling for a fee;
+     - use by a company in its commercial products or paid client work.
+   Commercial use is NOT permitted under this license. It requires a separate
+   prior written agreement (a commercial license) with the copyright holder.
+   Contact for commercial licensing: cgking72@gmail.com
+
+3. NO WARRANTY
+   THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+   PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS BE LIABLE
+   FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE WORK.
+
+4. NO TRADEMARK / NO ENDORSEMENT
+   This license does not grant rights to use the names, trademarks, or logos of the
+   copyright holder, and does not imply endorsement.
+
+5. TERMINATION
+   Any use outside the scope of this license (including commercial use without a
+   written agreement) automatically terminates the rights granted here.
+
+6. THIRD-PARTY COMPONENTS
+   Data tables include facts and derived data from third-party sources. See
+   docs/sources.md for their attribution and license notices. Those notices are
+   part of this license.
+
+--------------------------------------------------------------------------------
+한국어 요약 (법적 효력은 위 영문 조항을 따릅니다)
+
+- 이 저장소의 소프트웨어·데이터·문서("결과물")는 개인적 이용, 연구, 교육 등
+  비상업적 목적에 한해 무료로 사용·복제·수정·공유할 수 있습니다. (출처 표시 및
+  이 라이선스 사본 유지)
+- 상업적 이용은 사전 서면 계약이 필요합니다. 상업용 웹사이트, 유료 SaaS, API
+  서비스, 상용 제품·앱 탑재, 재배포·재판매, 기업의 유료 수주 작업 등이 이에
+  해당하며, 별도 계약 없이는 허용되지 않습니다.
+- 상업 라이선스 문의: cgking72@gmail.com
+- 결과물은 "있는 그대로" 제공되며 어떠한 보증도 하지 않습니다.
+- 라이선스 범위를 벗어난 이용(계약 없는 상업적 이용 포함)은 권리를 자동으로
+  종료시킵니다.

@@ -1,0 +1,1731 @@
+/*!
+ * k-name-studio — browser engine (pure JS port of k-name-skill v0.1.0 core)
+ * Four pillars: dual mode + 3-step surname engine / saju five elements /
+ * phonetic echo + sound elements / inmyeong-yong Hanja + 4-grid numerology.
+ *
+ * License: personal, research & educational use is free; commercial website,
+ * SaaS or API use requires a prior written agreement — cgking72@gmail.com.
+ * See LICENSE. No network, no storage: everything runs in the browser.
+ */
+(function (root, factory) {
+  var api = factory(root);
+  if (typeof module === 'object' && module.exports) { module.exports = api; }
+  root.KNameEngine = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  var VERSION = '0.1.0';
+
+  /* ------------------------------------------------------------------ utils */
+
+  function pmod(a, n) { return ((a % n) + n) % n; }
+
+  // Python-style round-half-to-even on the exact binary value (matches Python's round(x, nd)).
+  function pyRound(x, nd) {
+    if (typeof x !== 'number' || !isFinite(x)) return x;
+    var neg = x < 0;
+    var ax = Math.abs(x);
+    var digits = Math.max(20, nd + 12);
+    if (digits > 100) digits = 100;
+    var s = ax.toFixed(digits);
+    var parts = s.split('.');
+    var intPart = parts[0];
+    var frac = parts[1] || '';
+    var kept = frac.slice(0, nd);
+    var rest = frac.slice(nd);
+    var roundUp = false;
+    if (rest.length) {
+      var c = rest.charAt(0);
+      if (c > '5') roundUp = true;
+      else if (c === '5') {
+        if (/[1-9]/.test(rest.slice(1))) {
+          roundUp = true;
+        } else {
+          var lastKept = nd === 0 ? intPart.charAt(intPart.length - 1) : kept.charAt(nd - 1);
+          roundUp = (parseInt(lastKept, 10) % 2) === 1;
+        }
+      }
+    }
+    var all = (intPart + kept).split('');
+    if (roundUp) {
+      var i = all.length - 1;
+      while (i >= 0) {
+        if (all[i] === '9') { all[i] = '0'; i--; }
+        else { all[i] = String(parseInt(all[i], 10) + 1); break; }
+      }
+      if (i < 0) all.unshift('1');
+    }
+    var joined = all.join('');
+    var ip = joined.slice(0, joined.length - nd) || '0';
+    var fp = nd > 0 ? joined.slice(joined.length - nd) : '';
+    var val = parseFloat(ip + (nd > 0 ? '.' + fp : ''));
+    return neg ? -val : val;
+  }
+  function fmtFixed(x, nd) { return pyRound(x, nd).toFixed(nd); }
+
+  function codedError(code, message) {
+    var e = new Error(message || code);
+    e.code = code;
+    return e;
+  }
+
+  /* ------------------------------------------------------------------ hangul */
+
+  var S_BASE = 0xAC00, S_LAST = 0xD7A3, N_CHO = 19, N_JUNG = 21, N_JONG = 28;
+  var CHOSUNG = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  var JUNGSEONG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+  var JONGSEONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ',
+    'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+  var CHO_ROM = ['g', 'kk', 'n', 'd', 'tt', 'r', 'm', 'b', 'pp', 's', 'ss', '', 'j', 'jj', 'ch', 'k', 't', 'p', 'h'];
+  var JUNG_ROM = ['a', 'ae', 'ya', 'yae', 'eo', 'e', 'yeo', 'ye', 'o', 'wa', 'wae', 'oe', 'yo', 'u', 'wo', 'we', 'wi', 'yu', 'eu', 'ui', 'i'];
+  var JONG_ROM = ['', 'k', 'k', 'gs', 'n', 'nj', 'nh', 't', 'l', 'lg', 'lm', 'lb', 'ls', 'lt', 'lp', 'lh',
+    'm', 'p', 'bs', 't', 't', 'ng', 't', 't', 'k', 't', 'p', 't'];
+  var LINK_JONG = {
+    'ㄱ': 'ㄱ', 'ㄲ': 'ㄱ', 'ㅋ': 'ㄱ', 'ㄳ': 'ㄱ', 'ㄺ': 'ㄹ',
+    'ㄴ': 'ㄴ', 'ㄵ': 'ㄴ', 'ㄶ': 'ㄴ',
+    'ㄷ': 'ㄷ', 'ㅅ': 'ㅅ', 'ㅆ': 'ㅆ', 'ㅈ': 'ㅈ', 'ㅊ': 'ㅊ', 'ㅌ': 'ㅌ',
+    'ㄹ': 'ㄹ', 'ㄼ': 'ㄹ', 'ㄽ': 'ㄹ', 'ㄾ': 'ㄹ', 'ㅀ': 'ㄹ',
+    'ㅁ': 'ㅁ', 'ㄻ': 'ㅁ',
+    'ㅂ': 'ㅂ', 'ㅄ': 'ㅂ',
+    'ㅇ': 'ㅇ', 'ㅎ': 'ㅎ', 'ㅍ': 'ㅍ', 'ㄿ': 'ㅍ'
+  };
+  var ASPIRATE = { 'ㄱ': 'ㅋ', 'ㄲ': 'ㅋ', 'ㅋ': 'ㅋ', 'ㄷ': 'ㅌ', 'ㅅ': 'ㅌ', 'ㅆ': 'ㅌ', 'ㅈ': 'ㅊ', 'ㅊ': 'ㅊ', 'ㅌ': 'ㅌ', 'ㅂ': 'ㅍ' };
+
+  function isSyllable(ch) {
+    return typeof ch === 'string' && ch.length === 1 && ch.charCodeAt(0) >= S_BASE && ch.charCodeAt(0) <= S_LAST;
+  }
+  function splitSyllable(ch) {
+    var code = ch.charCodeAt(0) - S_BASE;
+    if (code < 0 || code >= N_CHO * N_JUNG * N_JONG) { throw new Error('not a Hangul syllable: ' + ch); }
+    return [Math.floor(code / (N_JUNG * N_JONG)), Math.floor((code % (N_JUNG * N_JONG)) / N_JONG), code % N_JONG];
+  }
+  function compose(cho, jung, jong) {
+    if (jong === undefined) jong = 0;
+    return String.fromCharCode(S_BASE + cho * N_JUNG * N_JONG + jung * N_JONG + jong);
+  }
+  function chosungOf(ch) { return CHOSUNG[splitSyllable(ch)[0]]; }
+  function jungseongOf(ch) { return JUNGSEONG[splitSyllable(ch)[1]]; }
+  function jongseongOf(ch) { return JONGSEONG[splitSyllable(ch)[2]]; }
+  function chosungList(text) {
+    var out = [];
+    for (var i = 0; i < text.length; i++) { if (isSyllable(text[i])) out.push(chosungOf(text[i])); }
+    return out;
+  }
+  function effectiveChosung(text, link) {
+    if (link === undefined) link = true;
+    var chars = [];
+    for (var i = 0; i < text.length; i++) { if (isSyllable(text[i])) chars.push(text[i]); }
+    var out = [];
+    for (var j = 0; j < chars.length; j++) {
+      var cho = chosungOf(chars[j]);
+      if (link && j > 0) {
+        var prev = jongseongOf(chars[j - 1]);
+        if (prev) {
+          if (cho === 'ㅇ' && prev !== 'ㅇ') { cho = LINK_JONG[prev] || cho; }
+          else if (cho === 'ㅎ' && ASPIRATE[prev]) { cho = ASPIRATE[prev]; }
+        }
+      }
+      out.push(cho);
+    }
+    return out;
+  }
+  function romanizeSyllable(ch) {
+    if (!isSyllable(ch)) return ch;
+    var p = splitSyllable(ch);
+    return CHO_ROM[p[0]] + JUNG_ROM[p[1]] + JONG_ROM[p[2]];
+  }
+  function romanize(text) {
+    var out = '';
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (!isSyllable(ch)) { if (ch === '-') out += '-'; continue; }
+      var p = splitSyllable(ch);
+      var romJ = JONG_ROM[p[2]];
+      if (p[2] && JONGSEONG[p[2]] === 'ㄹ' && i + 1 < text.length && isSyllable(text[i + 1]) && chosungOf(text[i + 1]) === 'ㅇ') {
+        romJ = 'r';
+      }
+      out += CHO_ROM[p[0]] + JUNG_ROM[p[1]] + romJ;
+    }
+    return out;
+  }
+  function prettyRomanized(text, hyphen) {
+    if (hyphen === undefined) hyphen = true;
+    var parts = [];
+    for (var i = 0; i < text.length; i++) { if (isSyllable(text[i])) parts.push(romanizeSyllable(text[i])); }
+    var joined;
+    if (hyphen && parts.length > 1) joined = parts[0] + '-' + parts.slice(1).join('-');
+    else joined = parts.join('');
+    return joined.length ? joined.charAt(0).toUpperCase() + joined.slice(1) : joined;
+  }
+  function dueum(syllable) {
+    if (!isSyllable(syllable)) return syllable;
+    var p = splitSyllable(syllable);
+    var cho = CHOSUNG[p[0]], jung = JUNGSEONG[p[1]];
+    var iFront = (jung === 'ㅣ' || jung === 'ㅕ' || jung === 'ㅛ' || jung === 'ㅠ' || jung === 'ㅒ' || jung === 'ㅖ');
+    if (cho === 'ㄹ') {
+      if (iFront) return compose(CHOSUNG.indexOf('ㅇ'), p[1], p[2]);
+      return compose(CHOSUNG.indexOf('ㄴ'), p[1], p[2]);
+    }
+    if (cho === 'ㄴ' && iFront) return compose(CHOSUNG.indexOf('ㅇ'), p[1], p[2]);
+    return syllable;
+  }
+  function allowedSyllables(reading) {
+    var out = [reading];
+    var d = dueum(reading);
+    if (d !== reading) out.push(d);
+    return out;
+  }
+
+  var hangul = {
+    isSyllable: isSyllable, split: splitSyllable, compose: compose, chosung: chosungOf, jungseong: jungseongOf, jongseong: jongseongOf,
+    chosungList: chosungList, effectiveChosung: effectiveChosung, romanize: romanize, romanizeSyllable: romanizeSyllable,
+    prettyRomanized: prettyRomanized, dueum: dueum, allowedSyllables: allowedSyllables
+  };
+
+  /* ------------------------------------------------------------------ ohaeng */
+
+  var ELEMENTS = ['wood', 'fire', 'earth', 'metal', 'water'];
+  var ELEMENT_HANJA = { wood: '木', fire: '火', earth: '土', metal: '金', water: '水' };
+  var ELEMENT_KO = { wood: '목', fire: '화', earth: '토', metal: '금', water: '수' };
+  var ELEMENT_EN = { wood: 'Wood', fire: 'Fire', earth: 'Earth', metal: 'Metal', water: 'Water' };
+  var GENERATES = { wood: 'fire', fire: 'earth', earth: 'metal', metal: 'water', water: 'wood' };
+  var CONTROLS = { wood: 'earth', earth: 'water', water: 'fire', fire: 'metal', metal: 'wood' };
+  var SOUND_TABLE = {
+    mainstream: {
+      'ㄱ': 'wood', 'ㅋ': 'wood', 'ㄲ': 'wood',
+      'ㄴ': 'fire', 'ㄷ': 'fire', 'ㄹ': 'fire', 'ㅌ': 'fire', 'ㄸ': 'fire',
+      'ㅇ': 'earth', 'ㅎ': 'earth',
+      'ㅅ': 'metal', 'ㅈ': 'metal', 'ㅊ': 'metal', 'ㅆ': 'metal', 'ㅉ': 'metal',
+      'ㅁ': 'water', 'ㅂ': 'water', 'ㅍ': 'water', 'ㅃ': 'water'
+    },
+    haerye: {
+      'ㄱ': 'wood', 'ㅋ': 'wood', 'ㄲ': 'wood',
+      'ㄴ': 'fire', 'ㄷ': 'fire', 'ㄹ': 'fire', 'ㅌ': 'fire', 'ㄸ': 'fire',
+      'ㅁ': 'earth', 'ㅂ': 'earth', 'ㅍ': 'earth', 'ㅃ': 'earth',
+      'ㅅ': 'metal', 'ㅈ': 'metal', 'ㅊ': 'metal', 'ㅆ': 'metal', 'ㅉ': 'metal',
+      'ㅇ': 'water', 'ㅎ': 'water'
+    }
+  };
+  function soundElement(cho, dialect) {
+    var table = SOUND_TABLE[dialect] || SOUND_TABLE.mainstream;
+    return table[cho];
+  }
+  function relation(a, b) {
+    if (a === b) return 'same';
+    if (GENERATES[a] === b) return 'forward';
+    if (GENERATES[b] === a) return 'reverse';
+    if (CONTROLS[a] === b) return 'control';
+    if (CONTROLS[b] === a) return 'controlled';
+    return 'same';
+  }
+  function pairScore(a, b) {
+    var rel = relation(a, b);
+    if (rel === 'forward') return 2.0;
+    if (rel === 'reverse') return 1.0;
+    if (rel === 'same') return (a === 'earth' || a === 'water') ? 1.0 : 0.0;
+    return -2.0;
+  }
+  var RELATION_KO = { forward: '상생(순방향)', reverse: '상생(역방향)', same: '상비', control: '상극', controlled: '상극' };
+  var RELATION_EN = { forward: 'generating (forward)', reverse: 'generating (reverse)', same: 'same element', control: 'overcoming', controlled: 'overcoming (reverse)' };
+
+  var ohaeng = {
+    ELEMENTS: ELEMENTS, ELEMENT_HANJA: ELEMENT_HANJA, ELEMENT_KO: ELEMENT_KO, ELEMENT_EN: ELEMENT_EN,
+    GENERATES: GENERATES, CONTROLS: CONTROLS, SOUND_TABLE: SOUND_TABLE,
+    soundElement: soundElement, relation: relation, pairScore: pairScore, RELATION_KO: RELATION_KO, RELATION_EN: RELATION_EN
+  };
+
+  /* ------------------------------------------------------------------ saju */
+
+  var GAN = '甲乙丙丁戊己庚辛壬癸';
+  var JI = '子丑寅卯辰巳午未申酉戌亥';
+  var GAN_ELEMENT = { '甲': 'wood', '乙': 'wood', '丙': 'fire', '丁': 'fire', '戊': 'earth', '己': 'earth', '庚': 'metal', '辛': 'metal', '壬': 'water', '癸': 'water' };
+  var JI_ELEMENT = { '子': 'water', '丑': 'earth', '寅': 'wood', '卯': 'wood', '辰': 'earth', '巳': 'fire', '午': 'fire', '未': 'earth', '申': 'metal', '酉': 'metal', '戌': 'earth', '亥': 'water' };
+  var HIDDEN = {
+    '子': [['癸', 0.8]],
+    '丑': [['己', 0.8], ['癸', 0.2], ['辛', 0.1]],
+    '寅': [['甲', 0.8], ['丙', 0.2], ['戊', 0.1]],
+    '卯': [['乙', 0.8]],
+    '辰': [['戊', 0.8], ['乙', 0.2], ['癸', 0.1]],
+    '巳': [['丙', 0.8], ['庚', 0.2], ['戊', 0.1]],
+    '午': [['丁', 0.8], ['己', 0.2]],
+    '未': [['己', 0.8], ['丁', 0.2], ['乙', 0.1]],
+    '申': [['庚', 0.8], ['壬', 0.2], ['戊', 0.1]],
+    '酉': [['辛', 0.8]],
+    '戌': [['戊', 0.8], ['辛', 0.2], ['丁', 0.1]],
+    '亥': [['壬', 0.8], ['甲', 0.2]]
+  };
+  // [solar longitude, month branch index (子=0), 五虎遁 offset (寅=0), term name, month name]
+  var JIE = [
+    [285, 1, 11, '소한', '축월'],
+    [315, 2, 0, '입춘', '인월'],
+    [345, 3, 1, '경칩', '묘월'],
+    [15, 4, 2, '청명', '진월'],
+    [45, 5, 3, '입하', '사월'],
+    [75, 6, 4, '망종', '오월'],
+    [105, 7, 5, '소서', '미월'],
+    [135, 8, 6, '입추', '신월'],
+    [165, 9, 7, '백로', '유월'],
+    [195, 10, 8, '한로', '술월'],
+    [225, 11, 9, '입동', '해월'],
+    [255, 0, 10, '대설', '자월']
+  ];
+  var JIE_EN = { '소한': 'Sohan (minor cold)', '입춘': 'Ipchun (start of spring)', '경칩': 'Gyeongchip', '청명': 'Cheongmyeong',
+    '입하': 'Ip-ha (start of summer)', '망종': 'Mangjong', '소서': 'Soseo', '입추': 'Ipchu (start of autumn)', '백로': 'Baengno',
+    '한로': 'Hanro', '입동': 'Ipdong (start of winter)', '대설': 'Daeseol' };
+  var JIE_MONTH_EN = { '축월': 'Chuk (ox) month', '인월': 'In (tiger) month', '묘월': 'Myo (rabbit) month', '진월': 'Jin (dragon) month',
+    '사월': 'Sa (snake) month', '오월': 'O (horse) month', '미월': 'Mi (goat) month', '신월': 'Sin (monkey) month',
+    '유월': 'Yu (rooster) month', '술월': 'Sul (dog) month', '해월': 'Hae (pig) month', '자월': 'Ja (rat) month' };
+
+  var _JD_EPOCH_JD = 2451544.5;
+  var _EPOCH_MS = Date.UTC(2000, 0, 1); // JS Date epoch differs from the Python reference base (2000-01-01)
+  var _DAY_MS = 86400000;
+
+  function jdn(y, m, d) {
+    var a = Math.floor((14 - m) / 12);
+    var yy = y + 4800 - a;
+    var mm = m + 12 * a - 3;
+    return d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
+  }
+  function ganzhi(idx) { return GAN[idx % 10] + JI[idx % 12]; }
+
+  function solarLongitude(jde) {
+    var t = (jde - 2451545.0) / 36525.0;
+    var l0 = 280.46646 + 36000.76983 * t + 0.0003032 * t * t;
+    var m = 357.52911 + 35999.05029 * t - 0.0001537 * t * t;
+    var mr = m * Math.PI / 180;
+    var c = ((1.914602 - 0.004817 * t - 0.000014 * t * t) * Math.sin(mr) +
+      (0.019993 - 0.000101 * t) * Math.sin(2 * mr) +
+      0.000289 * Math.sin(3 * mr));
+    var trueLon = l0 + c;
+    var omega = (125.04 - 1934.136 * t) * Math.PI / 180;
+    return pmod(trueLon - 0.00569 - 0.00478 * Math.sin(omega), 360.0);
+  }
+  var DELTA_T_TABLE = [[1900, -2.8], [1910, 10.4], [1920, 21.2], [1930, 24.0], [1940, 24.3], [1950, 29.1],
+    [1960, 33.2], [1970, 40.2], [1980, 50.5], [1990, 56.9], [2000, 63.8], [2005, 64.7],
+    [2010, 66.1], [2015, 67.6], [2020, 69.4], [2025, 69.2], [2050, 72.0], [2100, 80.0]];
+  function deltaTSeconds(yearDec) {
+    var pts = DELTA_T_TABLE;
+    if (yearDec <= pts[0][0]) return pts[0][1];
+    for (var i = 0; i < pts.length - 1; i++) {
+      var y0 = pts[i][0], v0 = pts[i][1], y1 = pts[i + 1][0], v1 = pts[i + 1][1];
+      if (yearDec <= y1) return v0 + (v1 - v0) * (yearDec - y0) / (y1 - y0);
+    }
+    return pts[pts.length - 1][1];
+  }
+  function jdUt(y, m, d, hour) {
+    if (hour === undefined) hour = 0.0;
+    return jdn(y, m, d) - 0.5 + hour / 24.0;
+  }
+  function msFromJdUt(jdUtVal) { return _EPOCH_MS + (jdUtVal - _JD_EPOCH_JD) * _DAY_MS + 9 * 3600000; }
+  function signedDiff(jdUtVal, targetDeg) {
+    var yearDec = 2000.0 + (jdUtVal - _JD_EPOCH_JD) / 365.25;
+    var jde = jdUtVal + deltaTSeconds(yearDec) / 86400.0;
+    var d = pmod(solarLongitude(jde) - targetDeg, 360.0);
+    return pmod(d + 180.0, 360.0) - 180.0;
+  }
+  var _termCache = new Map();
+  function termCrossing(year, targetDeg) {
+    var ck = year + '|' + targetDeg;
+    if (_termCache.has(ck)) return _termCache.get(ck);
+    var lo = jdUt(year, 1, 1);
+    var hi = jdUt(year + 1, 1, 12);
+    var step = 0.5;
+    var jd = lo;
+    var prev = signedDiff(jd, targetDeg);
+    var result = null;
+    while (jd < hi) {
+      var cur = signedDiff(jd + step, targetDeg);
+      if (prev < 0.0 && cur >= 0.0) {
+        var a = jd, b = jd + step;
+        for (var i = 0; i < 60; i++) {
+          var mid = (a + b) / 2.0;
+          if (signedDiff(mid, targetDeg) < 0.0) a = mid; else b = mid;
+        }
+        result = msFromJdUt((a + b) / 2.0);
+        break;
+      }
+      prev = cur;
+      jd += step;
+    }
+    if (result === null) throw new Error('solar term not found: year=' + year + ', longitude=' + targetDeg);
+    _termCache.set(ck, result);
+    return result;
+  }
+  var _jieCache = new Map();
+  function jieList(year) {
+    if (_jieCache.has(year)) return _jieCache.get(year);
+    var out = [];
+    var ys = [year - 1, year];
+    for (var yi = 0; yi < ys.length; yi++) {
+      for (var i = 0; i < JIE.length; i++) {
+        var j = JIE[i];
+        out.push({ t: termCrossing(ys[yi], j[0]), branch: j[1], offset: j[2], name: j[3], month: j[4] });
+      }
+    }
+    out.sort(function (a, b) { return a.t - b.t; });
+    _jieCache.set(year, out);
+    return out;
+  }
+  function jieBefore(dtMs) {
+    var y = new Date(dtMs).getUTCFullYear();
+    var list = jieList(y);
+    var cands = list.filter(function (j) { return j.t <= dtMs; });
+    if (!cands.length) cands = jieList(y - 1).filter(function (j) { return j.t <= dtMs; });
+    return cands[cands.length - 1];
+  }
+  function yearPillar(sajuYear) {
+    var idx = pmod(sajuYear - 4, 60);
+    return { idx: idx, gz: ganzhi(idx) };
+  }
+  function monthPillar(sajuYear, offset, branchIdx) {
+    var yearStem = pmod(sajuYear - 4, 10);
+    var stem = ((yearStem % 5) * 2 + 2 + offset) % 10;
+    return GAN[stem] + JI[branchIdx];
+  }
+  function dayPillarIndex(birth) { return pmod(jdn(birth.y, birth.m, birth.d) + 49, 60); }
+  function hourBranchIndex(hour) { return Math.floor((hour + 1) / 2) % 12; }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDateTime(ms, withYear) {
+    var d = new Date(ms);
+    var date = pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+    if (withYear) date = d.getUTCFullYear() + '-' + date;
+    return date + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+  }
+
+  function calculatePillars(birth, birthTime) {
+    var notes = [], notesEn = [];
+    var dtMs, timeIncluded;
+    if (birthTime) {
+      var hm = birthTime.split(':');
+      var hh = parseInt(hm[0], 10), mm = parseInt(hm[1], 10);
+      dtMs = Date.UTC(birth.y, birth.m - 1, birth.d, hh, mm);
+      timeIncluded = true;
+      if (hh === 23) {
+        notes.push('23시생 — 자정에 일자가 바뀐다는 관례(정자시)로 계산함. 야자시설을 따르면 일주·시주가 다음 날이 됨.');
+        notesEn.push('Born in the 23:00 hour — calculated with the midnight day-change convention (jeongjasi); under the yajasi school the day and hour pillars move to the next day.');
+      }
+    } else {
+      dtMs = Date.UTC(birth.y, birth.m - 1, birth.d, 12, 0);
+      timeIncluded = false;
+      notes.push('시주 제외(출생 시각 미상) — 연·월·일 3주만 계산함.');
+      notesEn.push('Hour pillar excluded (birth time unknown) — year, month and day pillars only.');
+    }
+
+    var ipchun = termCrossing(birth.y, 315);
+    var sajuYear = dtMs >= ipchun ? birth.y : birth.y - 1;
+    var yp = yearPillar(sajuYear);
+    var jie = jieBefore(dtMs);
+    var mGz = monthPillar(sajuYear, jie.offset, jie.branch);
+    var dIdx = dayPillarIndex(birth);
+    var dGz = ganzhi(dIdx);
+
+    var hGz = null;
+    if (timeIncluded) {
+      var hh2 = new Date(dtMs).getUTCHours();
+      var hb = hourBranchIndex(hh2);
+      var dayStem = dIdx % 10;
+      var hStem = ((dayStem % 5) * 2 + hb) % 10;
+      hGz = GAN[hStem] + JI[hb];
+    }
+
+    var boundary = false;
+    var near = jieList(birth.y).slice().sort(function (a, b) { return Math.abs(a.t - dtMs) - Math.abs(b.t - dtMs); });
+    if (near.length) {
+      var jdt = near[0].t, jname = near[0].name;
+      var deltaMin = (dtMs - jdt) / 60000.0;
+      var jd = new Date(jdt);
+      var sameDay = (jd.getUTCFullYear() === birth.y && jd.getUTCMonth() + 1 === birth.m && jd.getUTCDate() === birth.d);
+      if (sameDay) {
+        boundary = true;
+        if (timeIncluded) {
+          notes.push('절입 경계일 — ' + jname + ' 절입 시각(' + fmtDateTime(jdt, true) + ' KST)과 ' + fmtFixed(Math.abs(deltaMin), 0) + '분 차이. 시각에 따라 월주가 달라질 수 있음.');
+          notesEn.push('Solar-term boundary day — ' + fmtFixed(Math.abs(deltaMin), 0) + ' min from the ' + (JIE_EN[jname] || jname) + ' crossing (' + fmtDateTime(jdt, true) + ' KST). The month pillar may differ with the exact time.');
+        } else {
+          notes.push('절입 경계일 — ' + jname + ' 절입일(' + fmtDateTime(jdt, false) + ' KST 무렵)에 태어남. 출생 시각을 모르면 월주(필요하면 년주도)가 달라질 수 있음.');
+          notesEn.push('Solar-term boundary day — born around the ' + (JIE_EN[jname] || jname) + ' crossing (' + fmtDateTime(jdt, false) + ' KST). Without a birth time the month (and possibly year) pillar may differ.');
+        }
+      } else if (timeIncluded && Math.abs(deltaMin) <= 30) {
+        boundary = true;
+        notes.push('절입 시각과 가까움(' + jname + ', ' + fmtFixed(Math.abs(deltaMin), 0) + '분 차이) — 월주가 달라질 수 있음.');
+        notesEn.push('Close to the ' + (JIE_EN[jname] || jname) + ' crossing (' + fmtFixed(Math.abs(deltaMin), 0) + ' min) — the month pillar may differ.');
+      }
+    }
+
+    return {
+      pillars: { year: yp.gz, month: mGz, day: dGz, hour: hGz },
+      saju_year: sajuYear,
+      month_term: { name: jie.name, month: jie.month, at: fmtDateTime(jie.t, true) },
+      time_included: timeIncluded,
+      boundary: boundary,
+      notes: notes,
+      notes_en: notesEn
+    };
+  }
+
+  function inverseGenerates(e) {
+    for (var k in GENERATES) { if (GENERATES[k] === e) return k; }
+    return e;
+  }
+
+  function elementDistribution(pillars) {
+    var totals = { wood: 0.0, fire: 0.0, earth: 0.0, metal: 0.0, water: 0.0 };
+    var keys = ['year', 'month', 'day', 'hour'];
+    for (var ki = 0; ki < keys.length; ki++) {
+      var gz = pillars[keys[ki]];
+      if (!gz) continue;
+      totals[GAN_ELEMENT[gz[0]]] += 1.0;
+      var hid = HIDDEN[gz[1]];
+      for (var hi = 0; hi < hid.length; hi++) { totals[GAN_ELEMENT[hid[hi][0]]] += hid[hi][1]; }
+    }
+    var total = 0.0;
+    for (var i = 0; i < ELEMENTS.length; i++) total += totals[ELEMENTS[i]];
+    if (!total) total = 1.0;
+    var ratios = {};
+    for (var j = 0; j < ELEMENTS.length; j++) ratios[ELEMENTS[j]] = totals[ELEMENTS[j]] / total;
+
+    var zero = ELEMENTS.filter(function (e) { return totals[e] === 0.0; });
+    var deficient;
+    if (zero.length) {
+      deficient = zero.slice();
+    } else {
+      var mn = Math.min.apply(null, ELEMENTS.map(function (e) { return totals[e]; }));
+      deficient = ELEMENTS.filter(function (e) { return Math.abs(totals[e] - mn) < 1e-9; });
+    }
+    var excess = ELEMENTS.filter(function (e) { return ratios[e] >= 0.30; });
+
+    var monthBranch = pillars.month[1];
+    var monthEl = JI_ELEMENT[monthBranch];
+    var dayEl = GAN_ELEMENT[pillars.day[0]];
+
+    var ordered = [];
+    var candidates = [inverseGenerates(monthEl), inverseGenerates(dayEl)];
+    var monthIdx = JI.indexOf(monthBranch);
+    if (monthIdx === 5 || monthIdx === 6 || monthIdx === 7) candidates.push('water');
+    else if (monthIdx === 10 || monthIdx === 11 || monthIdx === 0) candidates.push('fire');
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var c = candidates[ci];
+      if (deficient.indexOf(c) >= 0 && ordered.indexOf(c) < 0) ordered.push(c);
+    }
+    for (var di = 0; di < deficient.length; di++) { if (ordered.indexOf(deficient[di]) < 0) ordered.push(deficient[di]); }
+
+    var strengthRatio = ratios[dayEl] + ratios[inverseGenerates(dayEl)];
+    var strengthNote = strengthRatio >= 0.40 ?
+      '신강 쪽(같은 오행 + 생하는 오행 비율이 40% 이상) — 참고 지표이며 용신을 확정하지 않음' :
+      '신약 쪽(같은 오행 + 생하는 오행 비율이 40% 미만) — 참고 지표이며 용신을 확정하지 않음';
+    var strengthNoteEn = strengthRatio >= 0.40 ?
+      'Day-master leaning strong (same element + its producer ≥ 40%) — a reference indicator only; no yongsin is determined' :
+      'Day-master leaning weak (same element + its producer < 40%) — a reference indicator only; no yongsin is determined';
+
+    var elementsOut = {}, ratiosOut = {};
+    for (var e2 = 0; e2 < ELEMENTS.length; e2++) {
+      elementsOut[ELEMENTS[e2]] = pyRound(totals[ELEMENTS[e2]], 2);
+      ratiosOut[ELEMENTS[e2]] = pyRound(ratios[ELEMENTS[e2]], 3);
+    }
+    return {
+      elements: elementsOut,
+      ratios: ratiosOut,
+      deficient: deficient,
+      deficient_ordered: ordered,
+      primary_deficient: ordered.length ? ordered[0] : null,
+      excess: excess,
+      month_branch_element: monthEl,
+      day_master_element: dayEl,
+      strength_note: strengthNote,
+      strength_note_en: strengthNoteEn,
+      method: 'simple-v1 (천간 1.0 · 지장간 본기 0.8 / 중기 0.2 / 여기 0.1)'
+    };
+  }
+
+  function analyze(birth, birthTime) {
+    var p = calculatePillars(birth, birthTime);
+    var d = elementDistribution(p.pillars);
+    var out = {
+      pillars: p.pillars,
+      pillar_count: p.time_included ? 4 : 3,
+      saju_year: p.saju_year,
+      month_term: p.month_term,
+      time_included: p.time_included,
+      boundary: p.boundary,
+      notes: p.notes,
+      notes_en: p.notes_en,
+      elements: d.elements,
+      ratios: d.ratios,
+      deficient: d.deficient,
+      deficient_ordered: d.deficient_ordered,
+      primary_deficient: d.primary_deficient,
+      excess: d.excess,
+      month_branch_element: d.month_branch_element,
+      day_master_element: d.day_master_element,
+      strength_note: d.strength_note,
+      strength_note_en: d.strength_note_en,
+      method: d.method
+    };
+    out.note = '간이 계산이며 유파에 따라 다를 수 있음. 용신을 확정하지 않음.' + (p.time_included ? '' : ' 시주 제외.');
+    out.note_en = 'Simplified calculation; schools may differ. No yongsin (useful god) is determined.' + (p.time_included ? '' : ' Hour pillar excluded.');
+    return out;
+  }
+
+  function parseBirth(text) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text == null ? '' : text).trim());
+    if (!m) throw codedError('BAD_BIRTH', 'birth must be YYYY-MM-DD (Gregorian, 양력)');
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    var dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) throw codedError('BAD_BIRTH', 'invalid date');
+    if (y < 1900 || y > 2100) throw codedError('BAD_BIRTH', 'year out of range');
+    return { y: y, m: mo, d: d };
+  }
+
+  var saju = {
+    jdn: jdn, ganzhi: ganzhi, termCrossing: termCrossing, calculatePillars: calculatePillars,
+    elementDistribution: elementDistribution, analyze: analyze, parseBirth: parseBirth,
+    JIE_EN: JIE_EN, JIE_MONTH_EN: JIE_MONTH_EN
+  };
+
+  /* ------------------------------------------------------------------ suri */
+
+  var GRID_INFO = [['won', '원격', '초년'], ['hyeong', '형격', '청년·중년'], ['i', '이격', '중년·장년'], ['jeong', '정격', '말년·총운']];
+  var CLASS_POINTS = { '길': 1.0, '반길': 0.5, '평': 0.25, '반흉': 0.0, '흉': 0.0 };
+
+  function reduce81(n) { while (n > 81) n -= 80; return n; }
+  function fourGrids(surnameStrokes, givenStrokes) {
+    if (givenStrokes.length !== 2) throw new Error('원형이정 4격은 성 1자 + 이름 2자만 계산합니다 (외자·복성은 해당 없음)');
+    var s = surnameStrokes, n1 = givenStrokes[0], n2 = givenStrokes[1];
+    return { won: reduce81(n1 + n2), hyeong: reduce81(s + n1), i: reduce81(s + n2), jeong: reduce81(s + n1 + n2) };
+  }
+  function gradeOf(number, table) {
+    var g = table[String(number)];
+    if (!g) return { name: '', grade: '평', 'class': '평' };
+    return g;
+  }
+  function evaluate(surnameStrokes, givenStrokes, table, basis) {
+    if (basis === undefined) basis = 'won';
+    var nums = fourGrids(surnameStrokes, givenStrokes);
+    var grids = {};
+    var points = 0.0;
+    for (var i = 0; i < GRID_INFO.length; i++) {
+      var key = GRID_INFO[i][0], ko = GRID_INFO[i][1], stage = GRID_INFO[i][2];
+      var n = nums[key];
+      var g = gradeOf(n, table);
+      var pts = CLASS_POINTS.hasOwnProperty(g['class']) ? CLASS_POINTS[g['class']] : 0.25;
+      points += pts;
+      grids[key] = {
+        label: ko, stage: stage, number: n,
+        name: g.name || '', grade: g.grade || '평', 'class': g['class'] || '평', point: pts
+      };
+    }
+    return { basis: basis, grids: grids, fraction: points / 4.0, points: points };
+  }
+  function strokesFromHanja(hanjaChars, hanjaTable, basis) {
+    if (basis === undefined) basis = 'won';
+    var key = basis === 'won' ? 'won' : 'fil';
+    var out = [];
+    for (var i = 0; i < hanjaChars.length; i++) {
+      var info = hanjaTable[hanjaChars[i]];
+      if (!info || !info.strokes) return null;
+      out.push(info.strokes[key]);
+    }
+    return out;
+  }
+
+  var suri = { GRID_INFO: GRID_INFO, CLASS_POINTS: CLASS_POINTS, reduce81: reduce81, fourGrids: fourGrids, gradeOf: gradeOf, evaluate: evaluate, strokesFromHanja: strokesFromHanja };
+
+  /* ------------------------------------------------------------------ phonetics */
+
+  function phonNormalize(word) { return String(word == null ? '' : word).toLowerCase().replace(/[^a-z]/g, ''); }
+  function isVowelChar(ch, nextCh, atStart) {
+    if (ch === 'a' || ch === 'e' || ch === 'i' || ch === 'o' || ch === 'u') return true;
+    if (ch === 'y') {
+      if (atStart) return !(nextCh === 'a' || nextCh === 'e' || nextCh === 'i' || nextCh === 'o' || nextCh === 'u') && nextCh !== '';
+      return !(nextCh === 'a' || nextCh === 'e' || nextCh === 'i' || nextCh === 'o' || nextCh === 'u');
+    }
+    return false;
+  }
+  function clusterOnsets(cluster, following, rs) {
+    var cl = cluster;
+    if (!cl) return ['ㅇ'];
+    var digraphs = rs.digraphs, single = rs.single;
+    var softC = rs.soft_c || 'eiy';
+    var lens = [3, 2];
+    for (var li = 0; li < lens.length; li++) {
+      var length = lens[li];
+      if (cl.length >= length && Object.prototype.hasOwnProperty.call(digraphs, cl.slice(0, length))) {
+        return digraphs[cl.slice(0, length)].slice();
+      }
+    }
+    var ch = cl.charAt(0);
+    if (ch === 'c') {
+      if (following && softC.indexOf(following.charAt(0)) >= 0) return ['ㅅ'];
+      return single.c.slice();
+    }
+    if (ch === 'g' && following && softC.indexOf(following.charAt(0)) >= 0) return ['ㅈ'];
+    if (cl.length >= 2 && cl.charAt(0) === cl.charAt(1)) {
+      return (single[ch] || ['ㅇ']).slice();
+    }
+    if (Object.prototype.hasOwnProperty.call(single, ch)) return single[ch].slice();
+    return ['ㅇ'];
+  }
+  function tokenize(word, ruleset) {
+    var rs = ruleset || getKB().phonetics;
+    var clean = phonNormalize(word);
+    if (!clean) return [];
+    var n = clean.length;
+    var nuclei = [];
+    var i = 0;
+    while (i < n) {
+      var ch = clean.charAt(i);
+      var nxt = i + 1 < n ? clean.charAt(i + 1) : '';
+      if (isVowelChar(ch, nxt, i === 0)) {
+        var j = i + 1;
+        while (j < n && 'aeiou'.indexOf(clean.charAt(j)) >= 0) j++;
+        if (j < n && clean.charAt(j) === 'y' && (j + 1 >= n || 'aeiou'.indexOf(clean.charAt(j + 1)) < 0)) j++;
+        nuclei.push([i, j]);
+        i = j;
+      } else {
+        i++;
+      }
+    }
+    if (!nuclei.length) return [];
+
+    var silentLast = false;
+    if (nuclei.length >= 2) {
+      var last = nuclei[nuclei.length - 1];
+      if (last[1] === n && clean.slice(last[0], last[1]) === 'e' && last[0] > 0 && 'aeiou'.indexOf(clean.charAt(last[0] - 1)) < 0) {
+        silentLast = true;
+      }
+    }
+
+    var tokens = [];
+    var prevEnd = 0;
+    for (var idx = 0; idx < nuclei.length; idx++) {
+      var s = nuclei[idx][0], e = nuclei[idx][1];
+      var cluster = clean.slice(prevEnd, s);
+      var isSilent = silentLast && idx === nuclei.length - 1;
+      var following = clean.slice(s, s + 1);
+      if (isSilent) {
+        if (tokens.length) tokens[tokens.length - 1].coda = cluster;
+        prevEnd = e;
+        continue;
+      }
+      var chosung = clusterOnsets(cluster, following, rs);
+      tokens.push({ text: clean.slice(prevEnd, e), onset_letter: cluster, chosung: chosung, nucleus: clean.slice(s, e) });
+      prevEnd = e;
+    }
+    var tail = clean.slice(prevEnd);
+    if (tokens.length && tail) {
+      var lastTok = tokens[tokens.length - 1];
+      lastTok.coda = (lastTok.coda || '') + tail;
+    }
+    return tokens;
+  }
+  function lev(a, b) {
+    if (a === b) return 0;
+    if (!a) return b.length;
+    if (!b) return a.length;
+    var prev = [];
+    for (var j = 0; j <= b.length; j++) prev.push(j);
+    for (var i = 1; i <= a.length; i++) {
+      var cur = [i];
+      for (var j2 = 1; j2 <= b.length; j2++) {
+        var cost = a.charAt(i - 1) === b.charAt(j2 - 1) ? 0 : 1;
+        cur.push(Math.min(prev[j2] + 1, cur[j2 - 1] + 1, prev[j2 - 1] + cost));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function similarity(a, b) {
+    var na = phonNormalize(a), nb = phonNormalize(b);
+    if (!na || !nb) return 0.0;
+    return Math.max(0.0, 1.0 - lev(na, nb) / Math.max(na.length, nb.length));
+  }
+  function scorePhonetic(word, nameChosung, nameRomanized, hintNames, hangulName) {
+    var clean = phonNormalize(word);
+    var tokens = tokenize(word);
+    var first = 0.0, flow = 0.0, sim = 0.0;
+    var matched = [];
+    if (tokens.length) {
+      if (nameChosung.length && tokens[0].chosung.indexOf(nameChosung[0]) >= 0) {
+        first = 15.0;
+        matched.push({ token: tokens[0].text, chosung: tokens[0].chosung, syllable: 1 });
+      }
+      if (nameChosung.length >= 2) {
+        for (var ti = 1; ti < tokens.length; ti++) {
+          if (tokens[ti].chosung.indexOf(nameChosung[1]) >= 0) {
+            flow = ti === 1 ? 5.0 : 2.5;
+            matched.push({ token: tokens[ti].text, chosung: tokens[ti].chosung, syllable: 2 });
+            break;
+          }
+        }
+      }
+      sim = similarity(clean, nameRomanized);
+    }
+    var raw = first + flow + 10.0 * sim;
+    var hintApplied = false;
+    if (hintNames && hintNames.length && hangulName && hintNames.indexOf(hangulName) >= 0) {
+      if (raw < 26.0) raw = 26.0;
+      hintApplied = true;
+    }
+    raw = Math.max(0.0, Math.min(30.0, raw));
+    return {
+      score: pyRound(raw, 1), first: first, flow: flow, similarity: pyRound(sim, 3), hint: hintApplied,
+      tokens: tokens, matched: matched
+    };
+  }
+
+  var phonetics = { normalize: phonNormalize, tokenize: tokenize, lev: lev, similarity: similarity, scorePhonetic: scorePhonetic };
+
+  /* ------------------------------------------------------------------ knowledge */
+
+  var KB = null;
+
+  function buildKnowledge(raw) {
+    var hanja = raw.hanja, curated = raw.curated, native = raw.native, surnames = raw.surnames;
+    var sylHanja = new Map();
+    var charReadings = {};
+    var keys = Object.keys(hanja);
+    for (var i = 0; i < keys.length; i++) {
+      var ch = keys[i];
+      var info = hanja[ch];
+      var readings = info.reading || [];
+      charReadings[ch] = readings;
+      for (var ri = 0; ri < readings.length; ri++) {
+        var allowed = allowedSyllables(readings[ri]);
+        for (var ai = 0; ai < allowed.length; ai++) {
+          var syl = allowed[ai];
+          if (!sylHanja.has(syl)) sylHanja.set(syl, []);
+          var lst = sylHanja.get(syl);
+          if (lst.indexOf(ch) < 0) lst.push(ch);
+        }
+      }
+    }
+    var sylGender = new Map();
+    var allNames = curated.concat(native);
+    for (var ni = 0; ni < allNames.length; ni++) {
+      var nm = allNames[ni];
+      for (var ci = 0; ci < nm.hangul.length; ci++) {
+        var s = nm.hangul.charAt(ci);
+        if (!sylGender.has(s)) sylGender.set(s, new Set());
+        sylGender.get(s).add(nm.gender);
+      }
+    }
+    var surnameByHangul = {};
+    var surnameEcho = {};
+    for (var si = 0; si < surnames.length; si++) {
+      var sn = surnames[si];
+      surnameByHangul[sn.hangul] = sn;
+      var variants = (sn.roman_echo || []).concat([sn.romanized.common, sn.romanized.revised]);
+      for (var vi = 0; vi < variants.length; vi++) {
+        var k = String(variants[vi]).toLowerCase();
+        if (!Object.prototype.hasOwnProperty.call(surnameEcho, k)) surnameEcho[k] = sn.hangul;
+      }
+    }
+    return {
+      hanja: hanja, curated: curated, native: native, surnames: surnames,
+      surname_by_hangul: surnameByHangul, surname_echo: surnameEcho,
+      stroke81: raw.stroke81, echo_hints: raw.echo_hints, blocklist: raw.blocklist, phonetics: raw.phonetics,
+      syl_hanja: sylHanja, char_readings: charReadings, syl_gender: sylGender
+    };
+  }
+
+  function setData(raw) { KB = buildKnowledge(raw); return KB; }
+  function getKB() {
+    if (KB) return KB;
+    var raw = root.KNAME_RAW_DATA;
+    if (!raw) throw new Error('k-name-studio data not loaded (assets/data.js must be included first)');
+    KB = buildKnowledge(raw);
+    return KB;
+  }
+
+  /* ------------------------------------------------------------------ engine */
+
+  var VIBES = {
+    kdrama: { title_ko: '드라마 주인공', title_en: 'K-drama lead', desc_ko: '또렷한 인상과 세련된 현대 감성', tags: ['modern', 'classic'] },
+    kpop: { title_ko: 'K-pop 무대', title_en: 'K-pop stage', desc_ko: '선명하고 자신감 있는 현대적 감성', tags: ['modern'] },
+    royal: { title_ko: '전통·학자', title_en: 'Royal scholar', desc_ko: '고전적이고 단정한 인상', tags: ['classic'] },
+    native: { title_ko: '순우리말', title_en: 'Pure Korean', desc_ko: '자연에서 온 순우리말 감성', tags: ['natural'] }
+  };
+  var WEIGHTS = {
+    global: { phonetic: 30, saju: 20, sound: 15, suri: 10, meaning: 15, fluency: 10 },
+    ko: { phonetic: 0, saju: 25, sound: 20, suri: 15, meaning: 25, fluency: 15 }
+  };
+  var HINT_TOTAL_BONUS = 6.0;
+  var COMPONENT_EN = { phonetic: 'phonetic echo', saju: 'birth-element balance', sound: 'sound-element harmony', suri: '4-grid numerology', meaning: 'meaning & tone', fluency: 'pronunciation ease' };
+  var COMPONENT_KO = { phonetic: '음차', saju: '사주 보완', sound: '음령오행', suri: '수리', meaning: '뜻·톤', fluency: '발음' };
+  var GRADE_EN = { '대길': 'excellent', '길': 'good', '반길': 'fair-good', '평': 'fair', '반흉': 'caution', '흉': 'caution' };
+  var GRID_LABEL_EN = { won: 'Won', hyeong: 'Hyeong', i: 'I', jeong: 'Jeong' };
+
+  var DISCLAIMER_KO = '이 스킬은 한국어 이름과 전통 성명학 요소를 문화적으로 안내하는 참고 도구입니다. 작명·개명·운세 판단의 전문 조언이 아닙니다. 수리·오행 해석은 유파에 따라 다릅니다.';
+  var DISCLAIMER_EN = 'This skill is a cultural reference for Korean names and traditional naming elements. It is not professional naming, legal, or fortune-telling advice; numerology and five-element readings differ between schools.';
+
+  function makeContext(o) {
+    o = o || {};
+    return {
+      mode: o.mode || 'ko', surname: null, surname_input: o.surname_input || null, surname_meaning: o.surname_meaning || null,
+      given_word: o.given_word || null, birth: o.birth || null, birth_time: o.birth_time || null, saju: o.saju || null,
+      gender: o.gender || null, vibe: o.vibe || null, script: o.script || 'any', dialect: o.dialect || 'mainstream',
+      pronunciation: o.pronunciation || 'link', strokes_basis: o.strokes_basis || 'won', audience: o.audience || null,
+      roman_style: o.roman_style || 'common', avoid: o.avoid || new Set(), seed: 0, lang: o.lang === 'en' ? 'en' : 'ko'
+    };
+  }
+
+  function blockedWord(text, kb) {
+    var bl = kb.blocklist;
+    var words = bl.words || [], brands = bl.brands || [];
+    for (var i = 0; i < words.length; i++) { if (text.indexOf(words[i]) >= 0) return true; }
+    for (var j = 0; j < brands.length; j++) { if (text.indexOf(brands[j]) >= 0) return true; }
+    return false;
+  }
+  function blockedFull(full, kb) {
+    var fulls = kb.blocklist.full_names || [];
+    return fulls.indexOf(full) >= 0 || blockedWord(full, kb);
+  }
+  function surnameStrokes(surname, hanjaTable, basis) {
+    if (!surname) return null;
+    var st = surname.strokes;
+    if (st && st[basis] !== undefined && st[basis] !== null) return st[basis];
+    var hj = surname.hanja;
+    if (hj && hanjaTable[hj]) return hanjaTable[hj].strokes[basis];
+    return null;
+  }
+
+  function curatedCandidates(kb) {
+    var out = [];
+    var i;
+    for (i = 0; i < kb.curated.length; i++) {
+      var nm = kb.curated[i];
+      out.push({ given: nm.hangul, hanja: nm.hanja.slice(), is_native: false, gender: nm.gender, vibes: nm.vibes.slice(), source: 'curated', romanized: nm.romanized });
+    }
+    for (i = 0; i < kb.native.length; i++) {
+      var nt = kb.native[i];
+      out.push({ given: nt.hangul, hanja: [], is_native: true, gender: nt.gender, vibes: nt.vibes.slice(), source: 'native', romanized: nt.romanized, hint_char: nt.hint_char, meaning_ko: nt.meaning_ko });
+    }
+    return out;
+  }
+
+  function syllableGender(kb, a, b) {
+    var ga = kb.syl_gender.get(a), gb = kb.syl_gender.get(b);
+    if (ga && gb && ga.size && gb.size) {
+      var inter = [];
+      ga.forEach(function (g) { if (gb.has(g) && g !== 'unisex') inter.push(g); });
+      if (inter.length === 1 && inter[0] === 'male') return 'male';
+      if (inter.length === 1 && inter[0] === 'female') return 'female';
+    }
+    return 'unisex';
+  }
+  function hanjaTags(kb, chars) {
+    var tags = new Set();
+    for (var i = 0; i < chars.length; i++) {
+      var info = kb.hanja[chars[i]];
+      if (info && info.tags) for (var j = 0; j < info.tags.length; j++) tags.add(info.tags[j]);
+    }
+    var out = Array.from(tags);
+    out.sort();
+    return out;
+  }
+  function vibesFromTags(tags) {
+    var v = [];
+    if (tags.indexOf('natural') >= 0) v.push('native');
+    if (tags.indexOf('classic') >= 0) v.push('royal');
+    if (tags.indexOf('modern') >= 0 || !v.length) { v.push('kdrama'); v.push('kpop'); }
+    return v;
+  }
+
+  function hanjaPref(kb, ch, ctx) {
+    var info = kb.hanja[ch];
+    var p = 0.0;
+    if (ctx.saju) {
+      var defi = ctx.saju.deficient_ordered;
+      var exc = ctx.saju.excess;
+      if (info.element) {
+        if (defi.length && info.element === defi[0]) p += 1.0;
+        else if (defi.indexOf(info.element) >= 0) p += 0.6;
+        else if (exc.indexOf(info.element) >= 0) p -= 1.0;
+      }
+    }
+    if (ctx.vibe && VIBES[ctx.vibe]) {
+      var tags = info.tags || [];
+      var vt = VIBES[ctx.vibe].tags;
+      for (var i = 0; i < vt.length; i++) { if (tags.indexOf(vt[i]) >= 0) { p += 0.5; break; } }
+    }
+    return p;
+  }
+
+  function dynamicCandidates(kb, ctx, limitPairs, hanjaVariants) {
+    if (limitPairs === undefined) limitPairs = 80;
+    if (hanjaVariants === undefined) hanjaVariants = 2;
+    if (ctx.script === 'native') return [];
+    var hanjaTbl = kb.hanja, sylHanja = kb.syl_hanja, sg = kb.syl_gender;
+
+    function genderOk(syl) {
+      if (ctx.gender !== 'male' && ctx.gender !== 'female') return true;
+      var gs = sg.get(syl);
+      if (!gs || !gs.size) return true;
+      return gs.has(ctx.gender) || gs.has('unisex');
+    }
+
+    var curatedSyllables = new Set();
+    for (var ci = 0; ci < kb.curated.length; ci++) {
+      var hg = kb.curated[ci].hangul;
+      for (var cj = 0; cj < hg.length; cj++) curatedSyllables.add(hg.charAt(cj));
+    }
+    var syllables = [];
+    sylHanja.forEach(function (chars, s) {
+      if (s.length === 1 && isSyllable(s) && curatedSyllables.has(s) && genderOk(s) && !ctx.avoid.has(s)) syllables.push(s);
+    });
+
+    function pot(syl) {
+      if (!ctx.saju) return 0.0;
+      var defi = ctx.saju.deficient_ordered;
+      var primary = defi.length ? defi[0] : null;
+      var exc = ctx.saju.excess;
+      var els = new Set();
+      var chars = sylHanja.get(syl);
+      for (var i = 0; i < chars.length; i++) {
+        var e = hanjaTbl[chars[i]].element;
+        if (e) els.add(e);
+      }
+      els.add(soundElement(chosungOf(syl), ctx.dialect));
+      var anyExc = false, anyDefi = false;
+      els.forEach(function (e2) { if (exc.indexOf(e2) >= 0) anyExc = true; if (defi.indexOf(e2) >= 0) anyDefi = true; });
+      if (anyExc && !anyDefi) return -0.6;
+      if (primary !== null && els.has(primary)) return 1.0;
+      if (anyDefi) return 0.6;
+      return 0.0;
+    }
+
+    var vibeTags = ctx.vibe && VIBES[ctx.vibe] ? VIBES[ctx.vibe].tags : [];
+    var sylTags = new Map(), sylChoEl = new Map(), sylPot = new Map();
+    for (var si = 0; si < syllables.length; si++) {
+      var syl = syllables[si];
+      sylTags.set(syl, new Set(hanjaTags(kb, sylHanja.get(syl))));
+      sylChoEl.set(syl, soundElement(chosungOf(syl), ctx.dialect));
+      sylPot.set(syl, pot(syl));
+    }
+    var snEl = ctx.surname ? ctx.surname.element : null;
+    var snSyl = ctx.surname ? ctx.surname.hangul : null;
+
+    var scoredPairs = [];
+    for (var ai = 0; ai < syllables.length; ai++) {
+      var a = syllables[ai];
+      if (snSyl && a === snSyl) continue;
+      var ea = sylChoEl.get(a);
+      for (var bi = 0; bi < syllables.length; bi++) {
+        var b = syllables[bi];
+        if (a === b || b === snSyl) continue;
+        var giv = a + b;
+        if (blockedWord(giv, kb)) continue;
+        var eb = sylChoEl.get(b);
+        var rawPairs = [pairScore(ea, eb)];
+        if (snEl) rawPairs.push(pairScore(snEl, ea));
+        var avg = 0.0;
+        for (var pi = 0; pi < rawPairs.length; pi++) avg += rawPairs[pi];
+        avg = avg / rawPairs.length;
+        var soundNorm = Math.max(0.0, Math.min(1.0, (avg + 2) / 4));
+        var toneOk = 0.0;
+        if (!vibeTags.length) {
+          toneOk = 1.0;
+        } else {
+          var ta = sylTags.get(a), tb = sylTags.get(b);
+          for (var vi = 0; vi < vibeTags.length; vi++) { if (ta.has(vibeTags[vi]) || tb.has(vibeTags[vi])) { toneOk = 1.0; break; } }
+        }
+        var q = 0.45 * soundNorm + 0.35 * ((sylPot.get(a) + sylPot.get(b)) / 2 + 0.6) / 1.6 + 0.20 * toneOk;
+        scoredPairs.push([q, giv]);
+      }
+    }
+    scoredPairs.sort(function (x, y) {
+      if (y[0] !== x[0]) return y[0] - x[0];
+      return x[1] < y[1] ? -1 : (x[1] > y[1] ? 1 : 0);
+    });
+    var topPairs = scoredPairs.slice(0, limitPairs);
+
+    var out = [];
+    for (var tp = 0; tp < topPairs.length; tp++) {
+      var giv2 = topPairs[tp][1];
+      var a2 = giv2.charAt(0), b2 = giv2.charAt(1);
+      var opts = [];
+      var syls = [a2, b2];
+      for (var oi = 0; oi < 2; oi++) {
+        var chars2 = sylHanja.get(syls[oi]).filter(function (c) { return !ctx.avoid.has(c); });
+        if (chars2.length > hanjaVariants) {
+          var withIdx = chars2.map(function (c, idx) { return [c, idx]; });
+          withIdx.sort(function (x, y) {
+            var px = hanjaPref(kb, x[0], ctx), py = hanjaPref(kb, y[0], ctx);
+            if (py !== px) return py - px;
+            return x[1] - y[1];
+          });
+          chars2 = withIdx.slice(0, hanjaVariants).map(function (x) { return x[0]; });
+        }
+        opts.push(chars2);
+      }
+      if (!opts[0].length || !opts[1].length) continue;
+      for (var c0 = 0; c0 < opts[0].length; c0++) {
+        for (var c1 = 0; c1 < opts[1].length; c1++) {
+          var combo = [opts[0][c0], opts[1][c1]];
+          var tags = hanjaTags(kb, combo);
+          out.push({
+            given: giv2, hanja: combo, is_native: false,
+            gender: syllableGender(kb, a2, b2), vibes: vibesFromTags(tags), source: 'dynamic',
+            romanized: prettyRomanized(giv2)
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  function buildPool(kb, ctx) {
+    var pool = [];
+    var base = curatedCandidates(kb);
+    for (var i = 0; i < base.length; i++) {
+      var c = base[i];
+      if (c.source === 'native' && ctx.script === 'hanja') continue;
+      if (c.source === 'curated' && ctx.script === 'native') continue;
+      pool.push(c);
+    }
+    if (ctx.script !== 'native') {
+      var dyn = dynamicCandidates(kb, ctx);
+      for (var d = 0; d < dyn.length; d++) pool.push(dyn[d]);
+    }
+    var out = [];
+    var seen = new Set();
+    for (var j = 0; j < pool.length; j++) {
+      var cand = pool[j];
+      if ((ctx.gender === 'male' || ctx.gender === 'female') && cand.gender !== ctx.gender && cand.gender !== 'unisex') continue;
+      var hitAvoid = false;
+      for (var ai = 0; ai < cand.given.length; ai++) { if (ctx.avoid.has(cand.given.charAt(ai))) { hitAvoid = true; break; } }
+      if (hitAvoid) continue;
+      if (blockedWord(cand.given, kb)) continue;
+      var key = cand.given + '|' + cand.hanja.join('');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(cand);
+    }
+    return out;
+  }
+
+  function selectSurname(kb, ctx, pool) {
+    var surnames = kb.surnames;
+    var info = { step: 'default', reason: '', reason_en: '', candidates: [] };
+    var original = (ctx.surname_input || '').trim();
+    var key = phonNormalize(original);
+
+    if (key) {
+      var exact = surnames.filter(function (s) {
+        return (s.roman_echo || []).some(function (x) { return phonNormalize(x) === key; });
+      });
+      if (exact.length) {
+        ctx.surname = exact[0];
+        info.step = 'echo';
+        info.candidates = exact.map(function (s) { return s.hangul; });
+        info.reason = "'" + original + "' → 음차 에코로 한국 성씨 " + ctx.surname.hangul + '(' + ctx.surname.hanja + ')를 선택했습니다.';
+        info.reason_en = '"' + original + '" → phonetic echo selected the Korean surname ' + ctx.surname.hangul + ' (' + ctx.surname.hanja + ').';
+        return info;
+      }
+      var partial = surnames.filter(function (s) {
+        return (s.roman_echo || []).some(function (x) {
+          if (x.length < 3) return false;
+          var nx = phonNormalize(x);
+          return nx.indexOf(key) === 0 || key.indexOf(nx) === 0;
+        });
+      });
+      if (partial.length) {
+        partial.sort(function (a, b) { return a.rank - b.rank; });
+        ctx.surname = partial[0];
+        info.step = 'echo-partial';
+        info.candidates = partial.map(function (s) { return s.hangul; });
+        info.reason = "'" + original + "' → 첫소리 음차가 가까운 한국 성씨 " + ctx.surname.hangul + '(' + ctx.surname.hanja + ')를 선택했습니다.';
+        info.reason_en = '"' + original + '" → closest initial-sound echo: Korean surname ' + ctx.surname.hangul + ' (' + ctx.surname.hanja + ').';
+        return info;
+      }
+    }
+
+    if (ctx.surname_meaning) {
+      var m = ctx.surname_meaning.trim().toLowerCase();
+      var hits = surnames.filter(function (s) {
+        return (s.meaning_en || []).some(function (w) { var lw = w.toLowerCase(); return m.indexOf(lw) >= 0 || lw.indexOf(m) >= 0; });
+      });
+      if (hits.length) {
+        ctx.surname = hits.length === 1 ? hits[0] : bestSurname(kb, ctx, pool, hits);
+        info.step = 'meaning';
+        info.candidates = hits.map(function (s) { return s.hangul; });
+        info.reason = "뜻 '" + ctx.surname_meaning + "' → 뜻이 이어지는 성씨 " + ctx.surname.hangul + '(' + ctx.surname.hanja + ')를 골랐습니다.';
+        info.reason_en = 'Meaning "' + ctx.surname_meaning + '" → chose ' + ctx.surname.hangul + ' (' + ctx.surname.hanja + '), whose meaning connects.';
+        return info;
+      }
+    }
+
+    var best = bestSurname(kb, ctx, pool, surnames);
+    ctx.surname = best;
+    if (key) {
+      info.reason = "'" + original + "'은(는) 25개 한국 성씨 로마자와 음차 에코가 없어, 기본 성씨 풀에서 이름과 가장 잘 어울리는 " + best.hangul + '(' + best.hanja + ')를 골랐습니다.';
+      info.reason_en = '"' + original + '" has no phonetic echo among the 25 Korean surnames, so the default pool picked ' + best.hangul + ' (' + best.hanja + '), the best harmony with the given name.';
+    } else {
+      info.reason = '성씨 미지정 → 기본 성씨 풀에서 이름과 가장 잘 어울리는 ' + best.hangul + '(' + best.hanja + ')를 골랐습니다.';
+      info.reason_en = 'No surname given → the default pool picked ' + best.hangul + ' (' + best.hanja + '), the best harmony with the given name.';
+    }
+    info.candidates = surnames.map(function (s) { return s.hangul; });
+    return info;
+  }
+
+  function bestSurname(kb, ctx, pool, surnames) {
+    var bestS = null, bestVal = -1.0;
+    var sorted = surnames.slice().sort(function (a, b) { return a.rank - b.rank; });
+    for (var i = 0; i < sorted.length; i++) {
+      var s = sorted[i];
+      ctx.surname = s;
+      var top = -1.0;
+      var lim = Math.min(pool.length, 200);
+      for (var j = 0; j < lim; j++) {
+        var c = pool[j];
+        if (blockedFull(s.hangul + c.given, kb)) continue;
+        var r = scoreCandidate(c, ctx, kb, true);
+        if (r.score > top) top = r.score;
+      }
+      if (top > bestVal + 1e-9) {
+        bestVal = top;
+        bestS = s;
+      }
+    }
+    return bestS;
+  }
+
+  function soundElementsFor(full, ctx) {
+    var eff = effectiveChosung(full, ctx.pronunciation === 'link');
+    var out = [];
+    for (var i = 0; i < eff.length; i++) out.push(soundElement(eff[i], ctx.dialect));
+    return out;
+  }
+  function clamp01(v) { return Math.max(0.0, Math.min(1.0, v)); }
+
+  function componentsOf(cand, ctx, kb) {
+    var sur = ctx.surname ? ctx.surname.hangul : '';
+    var given = cand.given;
+    var full = sur + given;
+    var nG = given.length;
+
+    // --- sound harmony
+    var els = soundElementsFor(full, ctx);
+    var pairs = [];
+    for (var i = 0; i + 1 < els.length; i++) pairs.push([els[i], els[i + 1]]);
+    var raw = 0.0;
+    for (var pi = 0; pi < pairs.length; pi++) raw += pairScore(pairs[pi][0], pairs[pi][1]);
+    var avg = pairs.length ? raw / pairs.length : 0.0;
+    var soundFrac = clamp01((avg + 2.0) / 4.0);
+    var sound = { applicable: pairs.length > 0, fraction: soundFrac, avg: avg, pairs: pairs, raw: raw, elements: els };
+
+    // --- saju balance
+    var sajuC;
+    if (ctx.saju) {
+      var defi = ctx.saju.deficient_ordered;
+      var primary = defi.length ? defi[0] : null;
+      var exc = ctx.saju.excess;
+      var pts = 5.0;
+      var givenEls = nG ? els.slice(els.length - nG) : els;
+      for (var gi = 0; gi < givenEls.length; gi++) {
+        var e = givenEls[gi];
+        if (e === primary) pts += 4.0;
+        else if (defi.indexOf(e) >= 0) pts += 3.0;
+        else if (exc.indexOf(e) >= 0) pts -= 3.0;
+      }
+      for (var hi = 0; hi < cand.hanja.length; hi++) {
+        var hInfo = kb.hanja[cand.hanja[hi]];
+        var el = hInfo ? hInfo.element : null;
+        if (!el) continue;
+        if (el === primary) pts += 8.0;
+        else if (defi.indexOf(el) >= 0) pts += 5.0;
+        else if (exc.indexOf(el) >= 0) pts -= 5.0;
+      }
+      var rawS = Math.max(0.0, Math.min(25.0, pts));
+      sajuC = { applicable: true, raw: rawS, fraction: rawS / 25.0 };
+    } else {
+      sajuC = { applicable: false, raw: 0.0, fraction: 0.0 };
+    }
+
+    // --- suri
+    var suriC;
+    if (cand.is_native || cand.hanja.length !== 2) {
+      suriC = { applicable: true, fraction: 0.5, neutral: true, note: '해당 없음(순우리말·한자 없음) — 중립 점수' };
+    } else {
+      var sStr = ctx.surname ? surnameStrokes(ctx.surname, kb.hanja, ctx.strokes_basis) : null;
+      var gStr = strokesFromHanja(cand.hanja, kb.hanja, ctx.strokes_basis);
+      if (!sStr || !gStr || gStr.length !== 2) {
+        suriC = { applicable: false, fraction: 0.0 };
+      } else {
+        var ev = evaluate(sStr, gStr, kb.stroke81, ctx.strokes_basis);
+        suriC = { applicable: true, fraction: ev.fraction, eval: ev };
+      }
+    }
+
+    // --- meaning & tone
+    var vibeMatch = !!(ctx.vibe && cand.vibes && cand.vibes.indexOf(ctx.vibe) >= 0);
+    var meaningRaw = 7.5 + 2.5 + (vibeMatch ? 5.0 : 0.0);
+    var meaning = { applicable: true, fraction: meaningRaw / 15.0, vibe_match: vibeMatch, raw: meaningRaw };
+
+    // --- fluency
+    var fl = 10.0;
+    var joints = [];
+    for (var ji = 0; ji + 1 < given.length; ji++) joints.push([given.charAt(ji), given.charAt(ji + 1)]);
+    if (ctx.surname) joints = [[ctx.surname.hangul.charAt(ctx.surname.hangul.length - 1), given.charAt(0)]].concat(joints);
+    for (var jj = 0; jj < joints.length; jj++) {
+      var a = joints[jj][0], b = joints[jj][1];
+      var ja = jongseongOf(a), jb = jongseongOf(b), cb = chosungOf(b);
+      if (ja && jb) fl -= 2.0;
+      if (ja === 'ㄴ' && cb === 'ㄹ') fl -= 2.0;
+      if (ja === 'ㄹ' && cb === 'ㄴ') fl -= 2.0;
+      if (jungseongOf(a) === jungseongOf(b)) fl -= 1.0;
+    }
+    if (ctx.audience === 'foreign') {
+      for (var fi = 0; fi < given.length; fi++) {
+        var fch = given.charAt(fi);
+        if (jongseongOf(fch)) fl -= 1.5;
+        var fcho = chosungOf(fch);
+        if (fcho === 'ㄹ' || fcho === 'ㅎ') fl -= 1.0;
+      }
+    }
+    fl = Math.max(0.0, Math.min(10.0, fl));
+    var fluency = { applicable: true, fraction: fl / 10.0, raw: fl };
+
+    // --- phonetic echo (global)
+    var phoneticC;
+    if (ctx.mode === 'global') {
+      var word = ctx.given_word || '';
+      var hintNames = kb.echo_hints[phonNormalize(word)] || [];
+      var roman = phonNormalize(prettyRomanized(given));
+      var ph = scorePhonetic(word, chosungList(given), roman, hintNames, given);
+      phoneticC = { applicable: true, fraction: ph.score / 30.0, raw: ph.score, detail: ph };
+    } else {
+      phoneticC = { applicable: false, fraction: 0.0, raw: 0.0 };
+    }
+
+    return {
+      phonetic: phoneticC, saju: sajuC, sound: sound, suri: suriC, meaning: meaning, fluency: fluency,
+      _full: full, _els: els
+    };
+  }
+
+  function scoreCandidate(cand, ctx, kb, light) {
+    var comps = componentsOf(cand, ctx, kb);
+    var w = WEIGHTS[ctx.mode];
+    var num = 0.0, den = 0.0;
+    var breakdown = {};
+    var keys = Object.keys(w);
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i], weight = w[key];
+      if (weight <= 0) continue;
+      var c = comps[key];
+      if (!c.applicable) continue;
+      num += weight * c.fraction;
+      den += weight;
+      breakdown[key] = pyRound(weight * c.fraction, 1);
+    }
+    var total = den ? 100.0 * num / den : 0.0;
+    if (ctx.mode === 'global') {
+      var ph = comps.phonetic || {};
+      var det = ph.applicable ? ph.detail : null;
+      if (det && det.hint) total = Math.min(100.0, total + HINT_TOTAL_BONUS);
+    }
+    var max = {};
+    for (var k2 = 0; k2 < keys.length; k2++) {
+      if (w[keys[k2]] > 0 && comps[keys[k2]].applicable) max[keys[k2]] = w[keys[k2]];
+    }
+    var out = {
+      given: cand.given, hanja: cand.hanja.slice(), is_native: cand.is_native,
+      gender: cand.gender, vibes: cand.vibes, source: cand.source,
+      score: pyRound(total, 1), breakdown: breakdown, max: max, components: comps,
+      hint_char: cand.hint_char || null, meaning_ko: cand.meaning_ko || null
+    };
+    if (light) return out;
+    var pres = present(cand, ctx, kb, comps, out);
+    for (var pk in pres) { if (Object.prototype.hasOwnProperty.call(pres, pk)) out[pk] = pres[pk]; }
+    return out;
+  }
+
+  function present(cand, ctx, kb, comps, scored) {
+    var sur = ctx.surname;
+    var given = cand.given;
+    var fullHangul = (sur ? sur.hangul : '') + given;
+    var fullHanja = (sur || cand.hanja.length) ? (((sur && sur.hanja) ? sur.hanja : '') + cand.hanja.join('')) : '';
+    var sRom, gRom;
+    if (ctx.roman_style === 'revised') {
+      sRom = sur ? sur.romanized.revised : '';
+      gRom = prettyRomanized(given);
+    } else {
+      sRom = sur ? sur.romanized.common : '';
+      gRom = cand.romanized || prettyRomanized(given);
+    }
+    var romanized = sur ? (sRom + ' ' + gRom).trim() : gRom;
+
+    var reasons = [], warnings = [], reasonsEn = [], warningsEn = [];
+    var detail = {};
+
+    // phonetic
+    if (ctx.mode === 'global' && comps.phonetic.applicable) {
+      var ph = comps.phonetic.detail;
+      var tokens = ph.tokens;
+      var parts = tokens.map(function (t) { return (t.onset_letter || '∅') + '(' + t.chosung.join('/') + ')'; });
+      var notes = [], notesEn = [];
+      if (ph.first) { notes.push('첫 음절 초성 일치(+15)'); notesEn.push('first-syllable onset match (+15)'); }
+      if (ph.flow) { notes.push('이어지는 음절 초성 일치(+' + ph.flow + ')'); notesEn.push('next-syllable onset match (+' + ph.flow + ')'); }
+      var sim = ph.similarity;
+      notes.push('로마자 유사도 ' + fmtFixed(sim, 2) + '(+' + fmtFixed(10 * sim, 1) + ')');
+      notesEn.push('romanized similarity ' + fmtFixed(sim, 2) + ' (+' + fmtFixed(10 * sim, 1) + ')');
+      if (ph.hint) { notes.push('수작업 에코 힌트 적용(최소 26)'); notesEn.push('curated echo hint applied (floor 26)'); }
+      detail.phonetic = { score: ph.score, tokens: tokens.map(function (t) { return { text: t.text, chosung: t.chosung }; }) };
+      reasons.push('영문 음소 ' + parts.join(' · ') + ' → ' + given + ' (' + notes.join(', ') + ')');
+      reasonsEn.push('English sounds ' + parts.join(' · ') + ' → ' + given + ' (' + notesEn.join(', ') + ')');
+    }
+
+    // saju
+    if (ctx.saju && comps.saju.applicable) {
+      var j = ctx.saju;
+      var defi = j.deficient_ordered;
+      var prim = defi.length ? defi[0] : null;
+      var exc = j.excess;
+      var givenEls = comps._els.slice(comps._els.length - given.length);
+      var hanjaEls = cand.hanja.map(function (ch) { var h = kb.hanja[ch]; return [ch, h ? h.element : null]; });
+      var bits = [], bitsEn = [];
+      if (prim) {
+        var sw = givenEls.filter(function (e) { return e === prim; });
+        var hw = hanjaEls.filter(function (x) { return x[1] === prim; }).map(function (x) { return x[0]; });
+        if (hw.length) { bits.push('한자 ' + hw.join('·') + '(' + ELEMENT_HANJA[prim] + ')로 보완'); bitsEn.push('Hanja ' + hw.join('·') + ' (' + ELEMENT_HANJA[prim] + ') supplements'); }
+        if (sw.length) { bits.push('이름 초성 ' + ELEMENT_KO[prim] + ' 보완'); bitsEn.push('name initial sound supplements ' + ELEMENT_EN[prim]); }
+        if (!hw.length && !sw.length) { bits.push('부족 오행 ' + ELEMENT_HANJA[prim] + ' 직접 보완 없음'); bitsEn.push('no direct supplement for the deficient ' + ELEMENT_HANJA[prim]); }
+      }
+      if (exc.length) {
+        bits.push('과다 ' + exc.map(function (e) { return ELEMENT_HANJA[e]; }).join('/') + ' 회피');
+        bitsEn.push('avoid excess ' + exc.map(function (e) { return ELEMENT_HANJA[e]; }).join('/'));
+      }
+      var p = j.pillars;
+      var plist = ['year', 'month', 'day', 'hour'].filter(function (k) { return p[k]; }).map(function (k) { return p[k]; }).join('·');
+      var tag = j.time_included ? '' : '시주 제외 ';
+      reasons.push('사주(' + tag + plist + ') — ' + bits.join(', '));
+      reasonsEn.push('Saju (' + (j.time_included ? '' : 'hour pillar excluded — ') + plist + ') — ' + bitsEn.join(', '));
+      detail.saju = { pillars: p, deficient: defi, excess: exc };
+    }
+
+    // sound harmony
+    if (comps.sound.applicable) {
+      var els = comps.sound.elements;
+      var sylls = [];
+      for (var si = 0; si < fullHangul.length; si++) { if (isSyllable(fullHangul.charAt(si))) sylls.push(fullHangul.charAt(si)); }
+      var eff = effectiveChosung(fullHangul, ctx.pronunciation === 'link');
+      var desc = [], descEn = [];
+      for (var i = 1; i < els.length; i++) {
+        var a = els[i - 1], b = els[i];
+        var rel = relation(a, b);
+        desc.push(sylls[i - 1] + '(' + eff[i - 1] + ELEMENT_HANJA[a] + ')→' + sylls[i] + '(' + eff[i] + ELEMENT_HANJA[b] + ') ' + RELATION_KO[rel]);
+        descEn.push(sylls[i - 1] + '(' + eff[i - 1] + ' ' + ELEMENT_EN[a] + ') → ' + sylls[i] + '(' + eff[i] + ' ' + ELEMENT_EN[b] + ') ' + RELATION_EN[rel]);
+      }
+      reasons.push('음령오행: ' + desc.join(', '));
+      reasonsEn.push('Sound elements: ' + descEn.join('; '));
+      detail.sound = { avg: pyRound(comps.sound.avg, 2), elements: els };
+    }
+
+    // suri
+    var sc = comps.suri;
+    if (sc.applicable && !sc.neutral) {
+      var ev = sc.eval;
+      var grids = ev.grids;
+      var gridKeys = ['won', 'hyeong', 'i', 'jeong'];
+      var gs = gridKeys.map(function (k) { return grids[k].label + ' ' + grids[k].number + ' ' + grids[k].grade; }).join(', ');
+      var gsEn = gridKeys.map(function (k) { return GRID_LABEL_EN[k] + ' ' + grids[k].number + ' ' + (GRADE_EN[grids[k].grade] || grids[k].grade); }).join(', ');
+      var basisKo = ctx.strokes_basis === 'won' ? '원획' : '필획';
+      var basisEn = ctx.strokes_basis === 'won' ? 'won-stroke' : 'fil-stroke';
+      reasons.push('수리(' + basisKo + ' 기준): ' + gs);
+      reasonsEn.push('Numerology (' + basisEn + ' stroke basis): ' + gsEn);
+      detail.suri = { basis: ctx.strokes_basis, grids: { won: grids.won.number, hyeong: grids.hyeong.number, i: grids.i.number, jeong: grids.jeong.number }, grades: { won: grids.won.grade, hyeong: grids.hyeong.grade, i: grids.i.grade, jeong: grids.jeong.grade } };
+      warnings.push('수리는 ' + basisKo + ' 기준, 유파에 따라 다름');
+      warningsEn.push('Numerology uses the ' + basisEn + ' stroke basis; schools differ');
+    } else if (sc.neutral) {
+      warnings.push('수리 해당 없음(순우리말·한자 없음) — 중립 점수');
+      warningsEn.push('4-grid numerology not applicable (pure Korean / no Hanja) — neutral score');
+    }
+
+    // meaning
+    if (ctx.vibe && VIBES[ctx.vibe]) {
+      if (comps.meaning.vibe_match) {
+        reasons.push("톤 '" + VIBES[ctx.vibe].title_ko + "'과 일치");
+        reasonsEn.push("matches the '" + VIBES[ctx.vibe].title_en + "' tone");
+      } else {
+        warnings.push("톤 '" + VIBES[ctx.vibe].title_ko + "'과는 부분 일치");
+        warningsEn.push("only partially matches the '" + VIBES[ctx.vibe].title_en + "' tone");
+      }
+    }
+
+    if (cand.is_native) {
+      warnings.push('순우리말 이름 — 한자 이름이 아님(hint_char는 뜻 참고용)');
+      warningsEn.push('Pure Korean name — not a Hanja name (hint_char is a meaning reference only)');
+    }
+    if (ctx.saju) {
+      warnings.push('사주 오행은 간이 계산이며 용신을 확정하지 않음');
+      warningsEn.push('Five-element balance is a simplified calculation and does not determine a yongsin');
+      if (!ctx.saju.time_included) { warnings.push('시주 제외'); warningsEn.push('hour pillar excluded'); }
+      if (ctx.saju.boundary) { warnings.push('절입 경계일 — 출생 시각에 따라 월주가 달라질 수 있음'); warningsEn.push('Solar-term boundary day — the month pillar may differ with the birth time'); }
+    }
+
+    function dedupe(arr) { var seen = {}; return arr.filter(function (x) { if (seen[x]) return false; seen[x] = true; return true; }); }
+    warnings = dedupe(warnings);
+    warningsEn = dedupe(warningsEn);
+
+    return {
+      full_hangul: fullHangul, full_hanja: fullHanja, romanized: romanized,
+      reasons: reasons, warnings: warnings, reasons_en: reasonsEn, warnings_en: warningsEn, detail: detail
+    };
+  }
+
+  function rankCandidates(pool, ctx, kb, count) {
+    if (count === undefined) count = 5;
+    var scored = [];
+    for (var i = 0; i < pool.length; i++) {
+      var c = pool[i];
+      if (ctx.surname && blockedFull(ctx.surname.hangul + c.given, kb)) continue;
+      scored.push(scoreCandidate(c, ctx, kb, false));
+    }
+    scored.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      var pa = a.breakdown.phonetic || 0, pb = b.breakdown.phonetic || 0;
+      if (pb !== pa) return pb - pa;
+      var sa = a.breakdown.saju || 0, sb = b.breakdown.saju || 0;
+      if (sb !== sa) return sb - sa;
+      if (a.given !== b.given) return a.given < b.given ? -1 : 1;
+      var ha = a.hanja.join(''), hb = b.hanja.join('');
+      return ha < hb ? -1 : (ha > hb ? 1 : 0);
+    });
+    var out = [], seen = new Set();
+    for (var j = 0; j < scored.length; j++) {
+      var r = scored[j];
+      if (seen.has(r.given)) continue;
+      seen.add(r.given);
+      out.push(r);
+      if (out.length >= count) break;
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ public API */
+
+  function publicSaju(j) {
+    return {
+      pillars: j.pillars, pillar_count: j.pillar_count, saju_year: j.saju_year,
+      month_term: j.month_term, time_included: j.time_included, boundary: j.boundary,
+      elements: j.elements, ratios: j.ratios, deficient: j.deficient,
+      deficient_ordered: j.deficient_ordered, excess: j.excess,
+      month_branch_element: j.month_branch_element, day_master_element: j.day_master_element,
+      strength_note: j.strength_note, strength_note_en: j.strength_note_en, method: j.method,
+      notes: j.notes, notes_en: j.notes_en, note: j.note, note_en: j.note_en
+    };
+  }
+
+  function candidatePublic(c, rank, kb) {
+    var hanjaInfo = c.hanja.map(function (ch) {
+      var h = kb.hanja[ch];
+      if (!h) return { char: ch };
+      return { char: ch, reading: h.reading, hun: h.hun, meaning_en: h.meaning_en, strokes: h.strokes, element: h.element || null, tags: h.tags || [] };
+    });
+    var out = {
+      rank: rank, full_hangul: c.full_hangul, full_hanja: c.full_hanja, romanized: c.romanized,
+      gender: c.gender, vibes: c.vibes, score: c.score, breakdown: c.breakdown, max: c.max,
+      reasons: c.reasons, warnings: c.warnings, reasons_en: c.reasons_en, warnings_en: c.warnings_en,
+      source: c.source, is_native: c.is_native, hanja_info: hanjaInfo
+    };
+    if (c.is_native) { out.hint_char = c.hint_char || null; out.meaning_ko = c.meaning_ko || null; }
+    return out;
+  }
+
+  function validTime(t) {
+    var m = /^(\d{2}):(\d{2})$/.exec(String(t || '').trim());
+    if (!m) return false;
+    var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+    return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
+  }
+
+  function parseAvoidArg(v) {
+    if (!v) return new Set();
+    if (v instanceof Set) return v;
+    if (Array.isArray(v)) return new Set(v.filter(Boolean));
+    var s = String(v).replace(/ /g, '');
+    var parts = s.split(',');
+    var out = new Set();
+    for (var i = 0; i < parts.length; i++) { var t = parts[i].trim(); if (t) out.add(t); }
+    return out;
+  }
+
+  function copySurname(sn) {
+    return {
+      hangul: sn.hangul, hanja: sn.hanja, hanja_alt: (sn.hanja_alt || []).slice(),
+      romanized: { common: sn.romanized.common, revised: sn.romanized.revised },
+      roman_echo: (sn.roman_echo || []).slice(), meaning_en: (sn.meaning_en || []).slice(), meaning_ko: sn.meaning_ko || '',
+      cho: sn.cho, element: sn.element, strokes: sn.strokes ? { fil: sn.strokes.fil, won: sn.strokes.won } : null,
+      rank: sn.rank, custom: sn.custom || false
+    };
+  }
+
+  function surnameObj(kb, surnameArg, hanjaArg) {
+    var s = String(surnameArg == null ? '' : surnameArg).trim();
+    var sn;
+    if (s && Object.prototype.hasOwnProperty.call(kb.surname_by_hangul, s)) {
+      sn = copySurname(kb.surname_by_hangul[s]);
+    } else {
+      var key = phonNormalize(s);
+      if (key && Object.prototype.hasOwnProperty.call(kb.surname_echo, key)) {
+        sn = copySurname(kb.surname_by_hangul[kb.surname_echo[key]]);
+      } else if (s.length === 1 && isSyllable(s)) {
+        var cho = chosungOf(s);
+        sn = {
+          hangul: s, hanja: '', hanja_alt: [],
+          romanized: { common: prettyRomanized(s), revised: prettyRomanized(s) },
+          roman_echo: [], meaning_en: [], meaning_ko: '', cho: cho,
+          element: soundElement(cho), strokes: null, rank: 999, custom: true
+        };
+      } else {
+        throw codedError('BAD_SURNAME', 'surname must be one Hangul syllable (예: 김) or a romanized name from the table (예: Kim)');
+      }
+    }
+    if (hanjaArg) {
+      var hjRaw = String(hanjaArg).trim();
+      var hjChars = Array.from(hjRaw);
+      if (hjChars.length !== 1) throw codedError('BAD_HANJA', 'surname hanja must be a single character (예: 金)');
+      var hj = hjChars[0];
+      sn.hanja = hj;
+      var info = kb.hanja[hj];
+      sn.strokes = info ? { fil: info.strokes.fil, won: info.strokes.won } : null;
+    }
+    return sn;
+  }
+
+  function filterWeights(w) {
+    var out = {};
+    Object.keys(w).forEach(function (k) { if (w[k] > 0) out[k] = w[k]; });
+    return out;
+  }
+
+  function normOpt(v, allowed, dflt) {
+    return (v && allowed.indexOf(v) >= 0) ? v : dflt;
+  }
+
+  function buildCtxFromOpts(opts, mode) {
+    var o = opts || {};
+    var ctx = makeContext({
+      mode: mode,
+      gender: normOpt(o.gender, ['male', 'female', 'unisex'], null),
+      vibe: normOpt(o.vibe, ['kdrama', 'kpop', 'royal', 'native'], null),
+      script: normOpt(o.script, ['hanja', 'native', 'any'], 'any'),
+      dialect: normOpt(o.dialect, ['mainstream', 'haerye'], 'mainstream'),
+      pronunciation: normOpt(o.pronunciation, ['link', 'surface'], 'link'),
+      strokes_basis: normOpt(o.strokes_basis, ['won', 'fil'], 'won'),
+      audience: o.audience === 'foreign' ? 'foreign' : null,
+      roman_style: normOpt(o.roman_style, ['common', 'revised'], 'common'),
+      avoid: parseAvoidArg(o.avoid),
+      lang: o.lang === 'en' ? 'en' : 'ko'
+    });
+    if (o.birth) {
+      ctx.birth = parseBirth(o.birth);
+      if (o.time) {
+        if (!validTime(o.time)) throw codedError('BAD_TIME', 'time must be HH:MM (24h)');
+        ctx.birth_time = String(o.time).trim();
+      }
+      ctx.saju = analyze(ctx.birth, ctx.birth_time);
+    } else if (o.time) {
+      throw codedError('BAD_TIME', 'time requires a birth date');
+    }
+    return ctx;
+  }
+
+  function clampCount(c) {
+    var n = parseInt(c, 10);
+    if (!(n > 0)) n = 5;
+    return Math.max(1, Math.min(10, n));
+  }
+
+  function knameKo(opts) {
+    opts = opts || {};
+    var kb = getKB();
+    var ctx = buildCtxFromOpts(opts, 'ko');
+    ctx.surname = surnameObj(kb, opts.surname, opts.hanja);
+    var pool = buildPool(kb, ctx);
+    var ranked = rankCandidates(pool, ctx, kb, clampCount(opts.count));
+    var sn = ctx.surname;
+    var lang = ctx.lang;
+    return {
+      skill: 'k-name-skill', version: VERSION, mode: 'ko',
+      input: { surname: sn.hangul },
+      surname: {
+        hangul: sn.hangul, hanja: sn.hanja || '', romanized: sn.romanized.common,
+        element: sn.element || null, strokes: sn.strokes || null, step: 'given',
+        reason: '입력한 성씨를 그대로 사용합니다.',
+        reason_en: 'The surname you entered is kept as is.'
+      },
+      saju: ctx.saju ? publicSaju(ctx.saju) : null,
+      weights: filterWeights(WEIGHTS.ko),
+      candidates: ranked.map(function (c, i) { return candidatePublic(c, i + 1, kb); }),
+      disclaimer: lang === 'en' ? DISCLAIMER_EN : DISCLAIMER_KO,
+      disclaimer_ko: DISCLAIMER_KO, disclaimer_en: DISCLAIMER_EN
+    };
+  }
+
+  function knameGlobal(opts) {
+    opts = opts || {};
+    var kb = getKB();
+    var ctx = buildCtxFromOpts(opts, 'global');
+    var given = String(opts.given == null ? '' : opts.given).trim();
+    if (!phonNormalize(given)) throw codedError('BAD_GIVEN', 'enter an English given name (예: Sophia)');
+    ctx.given_word = given;
+    ctx.surname_input = opts.surname ? String(opts.surname).trim() : null;
+    ctx.surname_meaning = opts.surname_meaning ? String(opts.surname_meaning).trim() : null;
+    var pool = buildPool(kb, ctx);
+    if (!pool.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid). Try fewer filters.');
+    var snInfo = selectSurname(kb, ctx, pool);
+    var ranked = rankCandidates(pool, ctx, kb, clampCount(opts.count));
+    var sn = ctx.surname;
+    var lang = ctx.lang;
+    return {
+      skill: 'k-name-skill', version: VERSION, mode: 'global',
+      input: { given: given },
+      surname: {
+        hangul: sn.hangul, hanja: sn.hanja || '', hanja_alt: (sn.hanja_alt || []).slice(),
+        romanized: ctx.roman_style === 'revised' ? sn.romanized.revised : sn.romanized.common,
+        step: snInfo.step, reason: snInfo.reason, reason_en: snInfo.reason_en,
+        matched: snInfo.candidates.slice(0, 25)
+      },
+      saju: ctx.saju ? publicSaju(ctx.saju) : null,
+      weights: filterWeights(WEIGHTS.global),
+      candidates: ranked.map(function (c, i) { return candidatePublic(c, i + 1, kb); }),
+      disclaimer: lang === 'en' ? DISCLAIMER_EN : DISCLAIMER_KO,
+      disclaimer_ko: DISCLAIMER_KO, disclaimer_en: DISCLAIMER_EN
+    };
+  }
+
+  function hanjaLookup(ch) {
+    var kb = getKB();
+    ch = Array.from(String(ch || '').trim())[0] || '';
+    if (!ch) throw codedError('BAD_HANJA', 'char must be a single character');
+    var h = kb.hanja[ch];
+    if (!h) return { char: ch, in_pool: false };
+    return { char: ch, in_pool: true, reading: h.reading, hun: h.hun, meaning_en: h.meaning_en, strokes: h.strokes, radical: h.radical, element: h.element, tags: h.tags };
+  }
+
+  function stats() {
+    var kb = getKB();
+    return {
+      hanja: Object.keys(kb.hanja).length, curated: kb.curated.length, native: kb.native.length,
+      surnames: kb.surnames.length, stroke81: Object.keys(kb.stroke81).length,
+      echo_hints: Object.keys(kb.echo_hints).length, syllables: kb.syl_hanja.size,
+      version: VERSION
+    };
+  }
+
+  return {
+    VERSION: VERSION,
+    setData: setData, getKB: getKB,
+    ko: knameKo, global: knameGlobal, hanjaLookup: hanjaLookup, stats: stats,
+    publicSaju: publicSaju,
+    hangul: hangul, ohaeng: ohaeng, saju: saju, suri: suri, phonetics: phonetics,
+    engine: {
+      WEIGHTS: WEIGHTS, VIBES: VIBES, COMPONENT_EN: COMPONENT_EN, COMPONENT_KO: COMPONENT_KO,
+      buildPool: buildPool, selectSurname: selectSurname, scoreCandidate: scoreCandidate,
+      rankCandidates: rankCandidates, blockedWord: blockedWord, blockedFull: blockedFull,
+      DISCLAIMER_KO: DISCLAIMER_KO, DISCLAIMER_EN: DISCLAIMER_EN, GRADE_EN: GRADE_EN
+    }
+  };
+});
