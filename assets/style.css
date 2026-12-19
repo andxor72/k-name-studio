@@ -401,3 +401,43 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* ------------------------------------------------------------------ P0: seal / share / field errors */
+
+.field-error { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--seal-dark); }
+.field input[aria-invalid="true"] { border-color: var(--seal); box-shadow: 0 0 0 3px rgba(184, 52, 42, .18); }
+
+.cand--top {
+  border: 2px solid var(--seal);
+  background: linear-gradient(180deg, #fff8ee, var(--paper-2) 55%);
+  box-shadow: 0 2px 4px rgba(34, 28, 23, .05), 0 18px 36px -18px rgba(184, 52, 42, .45);
+}
+.seal-stamp {
+  flex: none; width: 72px; height: 90px; margin-left: 2px;
+  transform: rotate(-3deg);
+  filter: drop-shadow(0 6px 8px rgba(151, 39, 31, .35));
+  animation: seal-stamp-in .35s cubic-bezier(.2, 1.4, .4, 1) .4s both;
+}
+@keyframes seal-stamp-in {
+  0% { opacity: 0; transform: scale(1.6) rotate(-8deg); filter: drop-shadow(0 22px 22px rgba(151, 39, 31, .15)); }
+  70% { opacity: 1; filter: drop-shadow(0 2px 3px rgba(151, 39, 31, .55)); }
+  100% { opacity: 1; transform: scale(1) rotate(-3deg); filter: drop-shadow(0 6px 8px rgba(151, 39, 31, .35)); }
+}
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.btn-share {
+  height: 44px; padding: 0 20px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--seal); color: #fff; font: inherit; font-size: 14px; font-weight: 700;
+  box-shadow: 0 8px 18px -8px rgba(184, 52, 42, .65);
+}
+.btn-share:hover { background: var(--seal-dark); }
+.btn-share--ghost { background: transparent; color: var(--seal-dark); border: 1px solid var(--seal); box-shadow: none; }
+.btn-share--ghost:hover { background: var(--seal-soft); }
+
+@media (max-width: 680px) {
+  .seal-stamp { width: 60px; height: 75px; }
+  .share-actions .btn-share { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seal-stamp { animation: none; opacity: 1; transform: rotate(-3deg); }
+}
