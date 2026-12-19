@@ -6,8 +6,17 @@
 <title>K-Name Studio — 한국 이름 추천 무료 라이브 데모 · k-name-skill</title>
 <meta name="description" content="사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격 — k-name-skill의 4기둥 엔진으로 한국인과 외국인의 한국 이름을 브라우저에서 무료로 추천합니다.">
 <meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="What's your Korean name? — K-Name Studio">
+<meta property="og:description" content="이름과 생일만 넣으면 사주 오행·음령오행·한자까지 계산해 한국 이름을 추천합니다. 무료 라이브 데모, 계산은 브라우저 안에서만.">
+<meta property="og:image" content="https://andxor72.github.io/k-name-studio/assets/og-card.png">
+<meta property="og:url" content="https://andxor72.github.io/k-name-studio/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="What's your Korean name? — K-Name Studio">
+<meta name="twitter:description" content="Add your name and birthday, get a Korean name — with the reasoning shown. Free live demo.">
+<meta name="twitter:image" content="https://andxor72.github.io/k-name-studio/assets/og-card.png">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="assets/style.css?v=0.1.2">
+<link rel="stylesheet" href="assets/style.css?v=0.1.3">
 </head>
 <body>
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
@@ -66,16 +75,18 @@
         <!-- ko mode -->
         <div class="field field--full" data-mode-only="ko">
           <label for="surname" data-i18n="form.surname">성씨</label>
-          <input type="text" id="surname" name="surname" list="surname-list" inputmode="text" maxlength="20" placeholder="김 (또는 Kim)" data-i18n-placeholder="form.surname.ph" aria-describedby="surname-hint">
+          <input type="text" id="surname" name="surname" required aria-required="true" list="surname-list" inputmode="text" maxlength="20" placeholder="김 (또는 Kim)" data-i18n-placeholder="form.surname.ph" aria-describedby="surname-hint">
           <datalist id="surname-list"></datalist>
           <p id="surname-hint" class="hint" aria-live="polite"></p>
+          <p id="err-surname" class="field-error" role="alert" hidden></p>
         </div>
 
         <!-- global mode -->
         <div class="field field--full" data-mode-only="global">
           <label for="given" data-i18n="form.given">이름 (영문)</label>
-          <input type="text" id="given" name="given" list="given-list" inputmode="text" maxlength="30" placeholder="예: Sophia" data-i18n-placeholder="form.given.ph" autocapitalize="words">
+          <input type="text" id="given" name="given" required aria-required="true" list="given-list" inputmode="text" maxlength="30" placeholder="예: Sophia" data-i18n-placeholder="form.given.ph" autocapitalize="words">
           <datalist id="given-list"></datalist>
+          <p id="err-given" class="field-error" role="alert" hidden></p>
         </div>
         <div class="field" data-mode-only="global">
           <label for="gsurname" data-i18n="form.gsurname">원래 성 (선택)</label>
@@ -95,11 +106,13 @@
         <!-- shared -->
         <div class="field">
           <label for="birth" data-i18n="form.birth">생년월일 (양력)</label>
-          <input type="date" id="birth" name="birth" min="1900-01-01" max="2100-12-31">
+          <input type="date" id="birth" name="birth" min="1900-01-01" max="2100-12-31" required aria-required="true">
+          <p id="err-birth" class="field-error" role="alert" hidden></p>
         </div>
         <div class="field">
           <label for="time" data-i18n="form.time">출생 시각 (선택)</label>
           <input type="time" id="time" name="time">
+          <p id="err-time" class="field-error" role="alert" hidden></p>
         </div>
         <div class="field">
           <label for="gender" data-i18n="form.gender">성별</label>
@@ -161,6 +174,7 @@
           <div class="field" data-mode-only="ko">
             <label for="hanja" data-i18n="form.hanja">성씨 한자 직접 입력 (선택)</label>
             <input type="text" id="hanja" name="hanja" inputmode="text" maxlength="2" placeholder="예: 金" data-i18n-placeholder="form.hanja.ph">
+            <p id="err-hanja" class="field-error" role="alert" hidden></p>
           </div>
           <div class="field" data-mode-only="global">
             <label for="roman-style" data-i18n="form.roman_style">로마자 표기</label>
@@ -240,8 +254,8 @@
   <p class="noscript">이 데모는 JavaScript로 계산됩니다. 브라우저에서 JavaScript를 켜 주세요.</p>
 </noscript>
 
-<script src="assets/data.js?v=0.1.2"></script>
-<script src="assets/engine.js?v=0.1.2"></script>
-<script src="assets/app.js?v=0.1.2"></script>
+<script src="assets/data.js?v=0.1.3"></script>
+<script src="assets/engine.js?v=0.1.3"></script>
+<script src="assets/app.js?v=0.1.3"></script>
 </body>
 </html>

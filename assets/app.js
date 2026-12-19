@@ -5,7 +5,7 @@
   var E = window.KNameEngine;
   if (!E) { return; }
 
-  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null };
+  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -30,16 +30,16 @@
       'tab.ko.desc': '성씨는 그대로, 이름만 추천',
       'tab.global': '외국인 · 새 이름',
       'tab.global.desc': '성씨와 이름을 함께 추천',
-      'form.surname': '성씨',
+      'form.surname': '성씨 (필수)',
       'form.surname.ph': '김 (또는 Kim)',
-      'form.given': '이름 (영문)',
+      'form.given': '이름 (영문) (필수)',
       'form.given.ph': '예: Sophia',
       'form.gsurname': '원래 성 (선택)',
       'form.gsurname.ph': '예: Rivera',
       'form.surname_meaning': '성의 뜻 힌트 (선택, 영문)',
       'form.surname_meaning.ph': '예: forest',
       'form.audience_foreign': '외국인이 발음하기 쉬운 이름 우대',
-      'form.birth': '생년월일 (양력)',
+      'form.birth': '생년월일 (양력) (필수)',
       'form.time': '출생 시각 (선택)',
       'form.gender': '성별',
       'form.gender.any': '선택 없음',
@@ -149,6 +149,9 @@
       'comp.suri': '수리 4격',
       'comp.meaning': '뜻·톤',
       'comp.fluency': '발음 용이',
+      'res.save_card': '이름 카드 저장',
+      'res.copy_share': '공유 문구 복사',
+      'res.copied': '복사됐어요',
 
       'err.NO_SURNAME': '성씨를 입력해 주세요. (예: 김)',
       'err.NO_GIVEN': '영문 이름을 입력해 주세요. (예: Sophia)',
@@ -173,16 +176,16 @@
       'tab.ko.desc': 'Keep your surname, get given names',
       'tab.global': 'Global · New name',
       'tab.global.desc': 'Surname and given name together',
-      'form.surname': 'Surname',
+      'form.surname': 'Surname (required)',
       'form.surname.ph': '김 (or Kim)',
-      'form.given': 'Given name (English)',
+      'form.given': 'Given name (English) (required)',
       'form.given.ph': 'e.g. Sophia',
       'form.gsurname': 'Original surname (optional)',
       'form.gsurname.ph': 'e.g. Rivera',
       'form.surname_meaning': 'Surname meaning hint (optional)',
       'form.surname_meaning.ph': 'e.g. forest',
       'form.audience_foreign': 'Favor names that are easy for non-Korean speakers to pronounce',
-      'form.birth': 'Birth date (solar / 양력)',
+      'form.birth': 'Birth date (solar / 양력) (required)',
       'form.time': 'Birth time (optional)',
       'form.gender': 'Gender',
       'form.gender.any': 'Not specified',
@@ -292,6 +295,9 @@
       'comp.suri': '4-grid numerology',
       'comp.meaning': 'Meaning & tone',
       'comp.fluency': 'Pronunciation ease',
+      'res.save_card': 'Save name card',
+      'res.copy_share': 'Copy share text',
+      'res.copied': 'Copied',
 
       'err.NO_SURNAME': 'Please enter a surname. (e.g. 김)',
       'err.NO_GIVEN': 'Please enter an English given name. (e.g. Sophia)',
@@ -340,7 +346,7 @@
     for (var j = 0; j < phs.length; j++) { phs[j].setAttribute('placeholder', tr(phs[j].getAttribute('data-i18n-placeholder'))); }
     renderHowCounts();
     updateSurnameHint();
-    if (state.errorKey) { $('form-error').textContent = tr(state.errorKey); }
+    if (state.errorKey) { $('form-error').textContent = tr(state.errorKey); if (state.errorField && $('err-' + state.errorField)) $('err-' + state.errorField).textContent = tr(state.errorKey); }
     if (state.busy) { $('submit-btn').querySelector('.btn-label').textContent = tr('form.busy'); }
   }
 
@@ -461,19 +467,39 @@
       opts.roman_style = $('roman-style').value || 'common';
       if ($('audience-foreign').checked) opts.audience = 'foreign';
     }
+    if (!opts.birth) throw formError('BAD_BIRTH');
     return opts;
   }
 
+  var ERR_FIELD = { NO_SURNAME: 'surname', BAD_SURNAME: 'surname', NO_GIVEN: 'given', BAD_GIVEN: 'given', BAD_BIRTH: 'birth', BAD_TIME: 'time', BAD_HANJA: 'hanja' };
   function showError(err) {
     var code = err && err.code ? String(err.code) : '';
     var key = (code && I18N.ko['err.' + code]) ? ('err.' + code) : 'err.GENERIC';
+    clearError();
     state.errorKey = key;
     var box = $('form-error');
     box.textContent = tr(key);
     box.hidden = false;
     hideResults();
+    var fid = ERR_FIELD[code];
+    if (fid && $(fid)) {
+      state.errorField = fid;
+      var input = $(fid);
+      input.setAttribute('aria-invalid', 'true');
+      var slot = $('err-' + fid);
+      if (slot) { slot.textContent = tr(key); slot.hidden = false; input.setAttribute('aria-describedby', 'err-' + fid); }
+      if (input.scrollIntoView) { try { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { input.scrollIntoView(); } }
+      window.setTimeout(function () { if (input.focus) { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } } }, 350);
+    }
   }
-  function clearError() { state.errorKey = null; $('form-error').hidden = true; }
+  function clearError() {
+    state.errorKey = null; state.errorField = null;
+    var box = $('form-error'); if (box) box.hidden = true;
+    ['surname', 'given', 'birth', 'time', 'hanja'].forEach(function (fid) {
+      var input = $(fid); if (input && input.removeAttribute) input.removeAttribute('aria-invalid');
+      var slot = $('err-' + fid); if (slot) { slot.hidden = true; slot.textContent = ''; }
+    });
+  }
   function hideResults() {
     var r = $('results');
     r.hidden = true;
@@ -620,6 +646,33 @@
       '<p class="surname-reason">' + esc(reason) + '</p></section>';
   }
 
+
+  function sealChars(c) {
+    var src = (!c.is_native && c.full_hanja) ? c.full_hanja : c.full_hangul;
+    return String(src || '').split('').filter(function (ch) { return ch.trim(); }).slice(0, 3);
+  }
+  function sealSvg(c, cls) {
+    var chars = sealChars(c);
+    var n = Math.max(chars.length, 1);
+    var fs = n >= 3 ? 30 : 36;
+    var step = n >= 3 ? 34 : 42;
+    var y0 = 60 - ((n - 1) * step) / 2;
+    var texts = chars.map(function (ch, i) {
+      return '<text x="48" y="' + (y0 + i * step) + '" text-anchor="middle" dominant-baseline="central" font-size="' + fs + '" font-weight="700" fill="#f7f1e3" font-family="serif">' + esc(ch) + '</text>';
+    }).join('');
+    return '<svg class="' + (cls || 'seal-stamp') + '" viewBox="0 0 96 120" aria-hidden="true" focusable="false">' +
+      '<defs><filter id="seal-rough" x="-5%" y="-5%" width="110%" height="110%">' +
+      '<feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>' +
+      '<feDisplacementMap in="SourceGraphic" in2="n" scale="2.4"/></filter></defs>' +
+      '<g filter="url(#seal-rough)"><rect x="4" y="4" width="88" height="112" rx="12" fill="#b8342a"/>' +
+      '<rect x="11" y="11" width="74" height="98" rx="8" fill="none" stroke="#f7f1e3" stroke-width="2" opacity="0.75"/>' +
+      texts + '</g></svg>';
+  }
+  function fmtScore(v) {
+    var r = Math.round(v * 10) / 10;
+    return (r % 1 === 0) ? String(r) : r.toFixed(1);
+  }
+
   function renderCandidate(c) {
     var t = function (k) { return tr(k); };
     var lang = state.lang;
@@ -640,7 +693,7 @@
     }
 
     var out = [];
-    out.push('<article class="card cand">');
+    out.push('<article class="card cand' + (c.rank === 1 ? ' cand--top' : '') + '">');
     out.push('<div class="cand-top">');
     out.push('<span class="rank-seal" role="img" aria-label="' + esc(tf('res.rank.aria', { n: c.rank })) + '">' + esc(c.rank) + '</span>');
     out.push('<div class="cand-name">');
@@ -650,7 +703,13 @@
     out.push('</div>');
     out.push('<div class="cand-score"><span class="score-num">' + esc(c.score) + '</span><span class="score-max">/ 100</span>' +
       '<span class="score-track"><span class="score-fill" style="width:' + Math.max(0, Math.min(100, Number(c.score) || 0)) + '%"></span></span></div>');
+    if (c.rank === 1) out.push(sealSvg(c));
     out.push('</div>');
+    if (c.rank === 1) {
+      out.push('<div class="share-actions">' +
+        '<button type="button" class="btn-share" data-action="save-card">' + esc(t('res.save_card')) + '</button>' +
+        '<button type="button" class="btn-share btn-share--ghost" data-action="copy-share">' + esc(t('res.copy_share')) + '</button></div>');
+    }
 
     out.push('<div class="cand-body">');
     out.push('<div class="bd-wrap"><p class="sub-head">' + esc(t('res.breakdown')) + '</p><div class="bd-list">');
@@ -658,13 +717,15 @@
     if (!keys.length) {
       out.push('<p class="tiny">—</p>');
     } else {
+      var maxSum = keys.reduce(function (a, k) { return a + (Number(c.max[k]) || 0); }, 0);
+      var factor = maxSum > 0 ? 100 / maxSum : 1;
       keys.forEach(function (k) {
-        var val = Number(c.breakdown[k]) || 0;
-        var max = Number(c.max[k]) || 0;
+        var val = (Number(c.breakdown[k]) || 0) * factor;
+        var max = (Number(c.max[k]) || 0) * factor;
         var pct = max > 0 ? Math.max(0, Math.min(100, (val / max) * 100)) : 0;
         out.push('<div class="bd-row"><span class="bd-label" title="' + esc(t('comp.' + k)) + '">' + esc(t('comp.' + k)) + '</span>' +
           '<span class="bd-track"><span class="bd-fill is-' + esc(k) + '" style="width:' + pct + '%"></span></span>' +
-          '<span class="bd-val">' + esc(val) + '/' + esc(max) + '</span></div>');
+          '<span class="bd-val">' + esc(fmtScore(val)) + '/' + esc(fmtScore(max)) + '</span></div>');
       });
     }
     out.push('</div></div>');
@@ -718,6 +779,123 @@
     return out.join('');
   }
 
+
+  /* ------------------------------------------------------------------ name card / share */
+
+  var SITE_URL = 'https://andxor72.github.io/k-name-studio/';
+  function topCandidate() {
+    return (state.last && state.last.result.candidates && state.last.result.candidates[0]) || null;
+  }
+  function shareText(c) {
+    var hanja = (!c.is_native && c.full_hanja) ? c.full_hanja : '';
+    if (state.lang === 'en') {
+      return 'My Korean name is ' + c.romanized + ' (' + c.full_hangul + (hanja ? ' ' + hanja : '') + '). Just my name + birthday, and it shows the math. #KoreanName #KName';
+    }
+    return '내 한국 이름은 ' + c.full_hangul + (hanja ? '(' + hanja + ')' : '') + '. 이름과 생일만 넣으면 계산해서 지어 줍니다. #한국이름 #이름짓기 #KName';
+  }
+  function drawSealCanvas(ctx, c, cx, cy, w, h) {
+    var chars = sealChars(c);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-3 * Math.PI / 180);
+    ctx.fillStyle = '#b8342a';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, 18); else ctx.rect(-w / 2, -h / 2, w, h);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(247,241,227,.8)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24, 12); else ctx.rect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24);
+    ctx.stroke();
+    ctx.fillStyle = '#f7f1e3';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var n = Math.max(chars.length, 1);
+    var fs = n >= 3 ? w * 0.34 : w * 0.44;
+    ctx.font = '700 ' + fs + 'px serif';
+    var step = h / (n + 0.6);
+    chars.forEach(function (ch, i) { ctx.fillText(ch, 0, -h / 2 + step * (i + 0.8)); });
+    ctx.restore();
+  }
+  function makeNameCard(c) {
+    var W = 1080, H = 1350;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f6f1e8'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(34,28,23,.05)';
+    for (var x = 30; x < W; x += 44) for (var y = 30; y < H; y += 44) { ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill(); }
+    ctx.strokeStyle = '#e3d9ca'; ctx.lineWidth = 3;
+    ctx.strokeRect(48, 48, W - 96, H - 96);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#97271f';
+    ctx.font = '600 34px sans-serif';
+    ctx.fillText(state.lang === 'en' ? "WHAT'S YOUR KOREAN NAME?" : '내 한국 이름', W / 2, 190);
+    ctx.fillStyle = '#221c17';
+    ctx.font = '700 190px serif';
+    ctx.fillText(c.full_hangul, W / 2, 470);
+    if (!c.is_native && c.full_hanja) {
+      ctx.font = '700 92px serif'; ctx.fillStyle = '#574d43';
+      ctx.fillText(c.full_hanja.split('').join(' '), W / 2, 620);
+    }
+    ctx.font = '600 52px sans-serif'; ctx.fillStyle = '#8b8073';
+    ctx.fillText(c.romanized, W / 2, 720);
+    var reasons = (state.lang === 'en' ? (c.reasons_en || c.reasons) : c.reasons) || [];
+    if (reasons.length) {
+      ctx.font = '400 38px sans-serif'; ctx.fillStyle = '#574d43';
+      wrapText(ctx, reasons[0], W / 2 - 90, 820, W - 430, 54, 3);
+    }
+    drawSealCanvas(ctx, c, W - 220, H - 285, 170, 212);
+    ctx.font = '500 34px sans-serif'; ctx.fillStyle = '#8b8073';
+    ctx.fillText('K-Name Studio · ' + SITE_URL.replace('https://', ''), W / 2, H - 120);
+    return canvas;
+  }
+  function wrapText(ctx, text, cx, y, maxW, lh, maxLines) {
+    var words = String(text).split(/\s+/), lines = [], line = '';
+    words.forEach(function (w) {
+      var test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+    });
+    if (line) lines.push(line);
+    lines.slice(0, maxLines).forEach(function (l, i) { ctx.fillText(l, cx, y + i * lh); });
+  }
+  function saveNameCard() {
+    var c = topCandidate(); if (!c) return;
+    var canvas = makeNameCard(c);
+    window.__knameLastCard = canvas;
+    if (canvas.toBlob) {
+      canvas.toBlob(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'k-name-' + c.romanized.replace(/\s+/g, '-').toLowerCase() + '.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      }, 'image/png');
+    }
+  }
+  function copyShare(btn) {
+    var c = topCandidate(); if (!c) return;
+    var text = shareText(c);
+    function done() {
+      if (!btn) return;
+      var orig = btn.textContent;
+      btn.textContent = tr('res.copied');
+      window.setTimeout(function () { btn.textContent = orig; }, 1800);
+    }
+    if (navigator.share) {
+      navigator.share({ title: 'K-Name Studio', text: text, url: SITE_URL }).then(done).catch(function () {});
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+
   /* ------------------------------------------------------------------ init */
 
   function toggleLang() {
@@ -735,6 +913,19 @@
     $('name-form').addEventListener('submit', function (e) { e.preventDefault(); submitForm(); });
     $('sample-btn').addEventListener('click', function () { fillSample(); submitForm(); });
     $('surname').addEventListener('input', updateSurnameHint);
+    $('results').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-action]') : null;
+      if (!btn) return;
+      if (btn.getAttribute('data-action') === 'save-card') saveNameCard();
+      if (btn.getAttribute('data-action') === 'copy-share') copyShare(btn);
+    });
+    ['surname', 'given', 'birth', 'time', 'hanja'].forEach(function (fid) {
+      var input = $(fid);
+      if (input) input.addEventListener('input', function () {
+        if (input.removeAttribute) input.removeAttribute('aria-invalid');
+        var slot = $('err-' + fid); if (slot) slot.hidden = true;
+      });
+    });
     setMode('ko');
     applyStaticI18n();
   }
