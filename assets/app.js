@@ -1334,7 +1334,7 @@
 
   /* ------------------------------------------------------------------ Korean seal (canvas stamp)
      한글도장 스타일: 이중 테두리 · 안쪽 선 · 살짝 번진 double-strike 질감 ·
-     2×2 배열(오른쪽 열 위→아래, 왼쪽 열 위→아래). 3음절 이름은 4번째 칸에
+     2×2 배열(왼쪽→오른쪽, 위→아래: [0][1] / [2][3]). 3음절 이름은 4번째 칸에
      한글 '인'(한자 모드 '印')을 붙인다. 기법 참고: 예전 KNAME_STUDIO stamp.html. */
 
   var STAMP_SHAPES = ['square', 'circle', 'octagon'];
@@ -1507,8 +1507,8 @@
       var cellW = 0.295 * S;
       var size4 = baseSize;
       for (var i = 0; i < four.length; i++) { if (four[i]) size4 = Math.min(size4, fitChar(four[i], baseSize, cellW)); }
-      // 전통 낙관 순서: 오른쪽 열 위→아래, 왼쪽 열 위→아래
-      var pos = [[cx + colOff, cy - rowOff], [cx + colOff, cy + rowOff], [cx - colOff, cy - rowOff], [cx - colOff, cy + rowOff]];
+      // 읽기 순서: 왼쪽 위 → 오른쪽 위 → 왼쪽 아래 → 오른쪽 아래 ([0][1] / [2][3])
+      var pos = [[cx - colOff, cy - rowOff], [cx + colOff, cy - rowOff], [cx - colOff, cy + rowOff], [cx + colOff, cy + rowOff]];
       for (var p = 0; p < 4; p++) { if (four[p]) drawChar(four[p], pos[p][0], pos[p][1], size4); }
     } else if (n === 2) {
       var size2 = Math.min(fitChar(chars[0], baseSize * 1.05, 0.62 * S), fitChar(chars[1], baseSize * 1.05, 0.62 * S));

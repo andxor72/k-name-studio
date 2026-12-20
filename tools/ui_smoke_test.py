@@ -36,7 +36,7 @@ var modeBlocks = [mkEl('blk-ko'), mkEl('blk-global')];
 modeBlocks[0].attrs['data-mode-only'] = 'ko'; modeBlocks[1].attrs['data-mode-only'] = 'global';
 function mkCanvasCtx(){
   return {
-    _texts: [], _fillRects: 0, _cleared: 0, _strokes: 0,
+    _texts: [], _textPos: [], _fillRects: 0, _cleared: 0, _strokes: 0,
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
     globalAlpha: 1, globalCompositeOperation: 'source-over',
     save: function(){}, restore: function(){}, translate: function(){}, rotate: function(){},
@@ -44,7 +44,7 @@ function mkCanvasCtx(){
     moveTo: function(){}, lineTo: function(){}, arcTo: function(){},
     fill: function(){}, stroke: function(){ this._strokes++; }, strokeRect: function(){}, arc: function(){},
     fillRect: function(){ this._fillRects++; }, clearRect: function(){ this._cleared++; },
-    fillText: function(t, x, y){ this._texts.push(String(t)); },
+    fillText: function(t, x, y){ this._texts.push(String(t)); this._textPos.push({t: String(t), x: x, y: y}); },
     measureText: function(t){ return { width: String(t).length * 20 }; }
   };
 }
@@ -119,8 +119,8 @@ def check(cond, label):
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
 with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
     index_html = f.read()
-check(index_html.count('?v=0.1.9') >= 4 and '?v=0.1.8' not in index_html,
-      'index.html: asset version query bumped to v=0.1.9')
+check(index_html.count('?v=0.1.10') >= 4 and '?v=0.1.9' not in index_html and '?v=0.1.8' not in index_html,
+      'index.html: asset version query bumped to v=0.1.10')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
@@ -490,7 +490,8 @@ check('data-stamp-key="text" data-stamp-value="hanja" aria-pressed="true"' in ca
 click_action('save-stamp')
 st = json.loads(ctx.eval(
     "JSON.stringify(window.__knameLastStamp ? {w: window.__knameLastStamp.width, h: window.__knameLastStamp.height,"
-    " texts: window.__knameLastStamp._ctx._texts, fillRects: window.__knameLastStamp._ctx._fillRects,"
+    " texts: window.__knameLastStamp._ctx._texts, textPos: window.__knameLastStamp._ctx._textPos,"
+    " fillRects: window.__knameLastStamp._ctx._fillRects,"
     " cleared: window.__knameLastStamp._ctx._cleared, strokes: window.__knameLastStamp._ctx._strokes} : null)"))
 check(bool(st) and st['w'] == 520 and st['h'] == 520, 'stamp PNG: 520x520 canvas')
 check(st['fillRects'] == 0 and st['cleared'] == 0 and st['strokes'] > 0,
@@ -498,6 +499,23 @@ check(st['fillRects'] == 0 and st['cleared'] == 0 and st['strokes'] > 0,
       % {k: st[k] for k in ('fillRects', 'cleared', 'strokes')})
 for ch in hj_chars + ['印']:
     check(ch in st['texts'], 'stamp PNG: hanja mode draws %s' % ch)
+
+# 2x2 reading order: left→right, top→bottom ([0][1] / [2][3]); top-left is the first syllable
+seal_four = hj_chars + ['印']
+seal_mains = st['textPos'][0::2]
+check(len(st['textPos']) == 2 * len(seal_four) and [m['t'] for m in seal_mains] == seal_four,
+      'stamp PNG: 2x2 chars drawn in reading order (double-strike pairs): %r' % ([m['t'] for m in seal_mains],))
+if len(seal_mains) == 4:
+    s0, s1, s2, s3 = seal_mains
+    check(s0['x'] < s1['x'] and abs(s0['y'] - s1['y']) < 0.001
+          and s2['x'] < s3['x'] and abs(s2['y'] - s3['y']) < 0.001,
+          'stamp 2x2: top row %s→%s and bottom row %s→%s read left→right' % (seal_four[0], seal_four[1], seal_four[2], seal_four[3]))
+    check(s0['y'] < s2['y'] and abs(s0['x'] - s2['x']) < 0.001
+          and s1['y'] < s3['y'] and abs(s1['x'] - s3['x']) < 0.001,
+          'stamp 2x2: left column %s→%s and right column %s→%s go top→bottom' % (seal_four[0], seal_four[2], seal_four[1], seal_four[3]))
+    check(s0['x'] < 260 and s0['y'] < 260 and s1['x'] > 260 and s1['y'] < 260
+          and s2['x'] < 260 and s2['y'] > 260 and s3['x'] > 260 and s3['y'] > 260,
+          'stamp 2x2: grid starts at top-left ([0][1] / [2][3]): %r' % (seal_mains,))
 dl = json.loads(ctx.eval("JSON.stringify(globalThis.__downloads.slice(-1)[0] || null)"))
 check(bool(dl) and dl['download'].startswith('k-name-stamp-') and dl['download'].endswith('-hanja.png'),
       'stamp PNG: download triggered with .png filename: %r' % (dl,))
@@ -509,12 +527,22 @@ check(pv_hg['text'] == 'hangul' and pv_hg['chars'] == list(cur[0]) + ['인'],
 click_action('save-stamp')
 dl2 = json.loads(ctx.eval("JSON.stringify(globalThis.__downloads.slice(-1)[0] || null)"))
 st2 = json.loads(ctx.eval(
-    "JSON.stringify({texts: window.__knameLastStamp._ctx._texts, fillRects: window.__knameLastStamp._ctx._fillRects})"))
+    "JSON.stringify({texts: window.__knameLastStamp._ctx._texts, textPos: window.__knameLastStamp._ctx._textPos,"
+    " fillRects: window.__knameLastStamp._ctx._fillRects})"))
 check(bool(dl2) and dl2['download'].startswith('k-name-stamp-') and dl2['download'].endswith('.png')
       and not dl2['download'].endswith('-hanja.png'),
       'stamp PNG: hangul mode filename: %r' % (dl2,))
 check(st2['fillRects'] == 0 and all(ch in st2['texts'] for ch in list(cur[0]) + ['인']),
       'stamp PNG: hangul mode draws name + 인 on transparent canvas')
+hg_four = list(cur[0]) + ['인']
+hg_mains = st2['textPos'][0::2]
+if len(hg_mains) == 4:
+    h0, h1, h2, h3 = hg_mains
+    check([m['t'] for m in hg_mains] == hg_four
+          and h0['x'] < h1['x'] and h0['y'] < 260 and h1['y'] < 260
+          and h2['x'] < h3['x'] and h2['y'] > 260 and h3['y'] > 260
+          and h0['x'] < 260 < h1['x'] and h2['x'] < 260 < h3['x'],
+          'stamp PNG: hangul 2x2 is [%s %s] / [%s %s] (left→right, top→bottom)' % tuple(hg_four))
 
 # Name card PNG uses the current stamp style (circle + brush + hanja)
 click_stamp('shape', 'circle')
@@ -574,6 +602,40 @@ check('순우리말 — 한글 전용' in cs_nat[0], 'pure Korean: Hangul-only n
 exp_nat = list(nat_name[0]) + (['인'] if len(nat_name[0]) == 3 else [])
 check(pv_nat['text'] == 'hangul' and pv_nat['chars'] == exp_nat,
       'pure Korean: seal preview is hangul only: %r' % (pv_nat['chars'],))
+# 2-syllable pure Korean name (vibe cleared): stays on the 2-row vertical layout (no 인, no 2x2 change)
+ctx.eval("document.getElementById('vibe').value=''; document.getElementById('script').value='native';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+cs_nat2 = cards()
+nat2 = None
+for cc in cs_nat2:
+    nm = card_name(cc)[0]
+    if nm and len(nm) == 2:
+        m_rk = re.search(r'data-rank="(\d+)"', cc)
+        if m_rk:
+            nat2 = (int(m_rk.group(1)), nm)
+        break
+check(bool(nat2), 'pure Korean: a 2-syllable candidate exists for the vertical stamp layout: %r'
+      % ([card_name(c)[0] for c in cs_nat2],))
+if nat2:
+    check('is-selected' in cs_nat2[0] and stamp_preview()['chars'][:-1] == list(card_name(cs_nat2[0])[0])[:3]
+          and stamp_preview()['chars'][-1] == '인',
+          'pure Korean (cleared vibe): 3-syllable rank 1 still gets 인: %r' % (stamp_preview()['chars'],))
+    click_action('select-cand', rank=nat2[0])
+    pv_n2 = stamp_preview()
+    check(pv_n2['text'] == 'hangul' and pv_n2['chars'] == list(nat2[1]),
+          'pure Korean 2-char: preview is %s without 인: %r' % (nat2[1], pv_n2['chars']))
+    click_action('save-stamp')
+    pos_n2 = json.loads(ctx.eval("JSON.stringify(window.__knameLastStamp._ctx._textPos)"))
+    mains_n2 = pos_n2[0::2]
+    check(len(mains_n2) == 2 and [m['t'] for m in mains_n2] == list(nat2[1]),
+          'pure Korean 2-char: stamp draws the two syllables in order: %r' % ([m['t'] for m in mains_n2],))
+    check(mains_n2[0]['y'] < 260 < mains_n2[1]['y']
+          and abs(mains_n2[0]['x'] - mains_n2[1]['x']) < 0.001,
+          'pure Korean 2-char: vertical layout top→bottom stays intact: %r' % (mains_n2,))
+    click_action('select-cand', rank=1)
+    exp_nat2 = list(card_name(cards()[0])[0]) + ['인']
+    check('is-selected' in cards()[0] and stamp_preview()['chars'] == exp_nat2,
+          'pure Korean 2-char: selection restored to rank 1 (%s)' % (exp_nat2,))
 click_stamp('text', 'hanja')
 check(stamp_preview()['text'] == 'hangul', 'pure Korean: hanja switch is ignored')
 ctx.eval("document.getElementById('lang-toggle').listeners.click();")
