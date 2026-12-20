@@ -455,7 +455,7 @@
     return {
       pillars: { year: yp.gz, month: mGz, day: dGz, hour: hGz },
       saju_year: sajuYear,
-      month_term: { name: jie.name, month: jie.month, at: fmtDateTime(jie.t, true) },
+      month_term: { name: jie.name, month: jie.month, name_en: JIE_EN[jie.name] || jie.name, month_en: JIE_MONTH_EN[jie.month] || jie.month, at: fmtDateTime(jie.t, true) },
       time_included: timeIncluded,
       boundary: boundary,
       notes: notes,
@@ -533,7 +533,8 @@
       day_master_element: dayEl,
       strength_note: strengthNote,
       strength_note_en: strengthNoteEn,
-      method: 'simple-v1 (천간 1.0 · 지장간 본기 0.8 / 중기 0.2 / 여기 0.1)'
+      method: 'simple-v1 (천간 1.0 · 지장간 본기 0.8 / 중기 0.2 / 여기 0.1)',
+      method_en: 'simple-v1 (heavenly stem 1.0; hidden stems main 0.8 / middle 0.2 / residual 0.1)'
     };
   }
 
@@ -559,7 +560,7 @@
       day_master_element: d.day_master_element,
       strength_note: d.strength_note,
       strength_note_en: d.strength_note_en,
-      method: d.method
+      method: d.method, method_en: d.method_en
     };
     out.note = '간이 계산이며 유파에 따라 다를 수 있음. 용신을 확정하지 않음.' + (p.time_included ? '' : ' 시주 제외.');
     out.note_en = 'Simplified calculation; schools may differ. No yongsin (useful god) is determined.' + (p.time_included ? '' : ' Hour pillar excluded.');
@@ -840,11 +841,22 @@
   /* ------------------------------------------------------------------ engine */
 
   var VIBES = {
-    kdrama: { title_ko: '드라마 주인공', title_en: 'K-drama lead', desc_ko: '또렷한 인상과 세련된 현대 감성', tags: ['modern', 'classic'] },
-    kpop: { title_ko: 'K-pop 무대', title_en: 'K-pop stage', desc_ko: '선명하고 자신감 있는 현대적 감성', tags: ['modern'] },
-    royal: { title_ko: '전통·학자', title_en: 'Royal scholar', desc_ko: '고전적이고 단정한 인상', tags: ['classic'] },
-    native: { title_ko: '순우리말', title_en: 'Pure Korean', desc_ko: '자연에서 온 순우리말 감성', tags: ['natural'] }
+    kdrama: { title_ko: '드라마 주인공', title_en: 'K-drama lead', desc_ko: '또렷한 인상과 세련된 현대 감성', desc_en: 'A distinct impression with a refined, modern feel', tags: ['modern', 'classic'] },
+    kpop: { title_ko: 'K-pop 무대', title_en: 'K-pop stage', desc_ko: '선명하고 자신감 있는 현대적 감성', desc_en: 'A vivid, confident, modern feel', tags: ['modern'] },
+    royal: { title_ko: '전통·학자', title_en: 'Royal scholar', desc_ko: '고전적이고 단정한 인상', desc_en: 'A classical, composed impression', tags: ['classic'] },
+    native: { title_ko: '순우리말', title_en: 'Pure Korean', desc_ko: '자연에서 온 순우리말 감성', desc_en: 'A pure Korean feel drawn from nature', tags: ['natural'] }
   };
+  // data.js native entries carry meaning_ko only; English glosses live here so
+  // data.js stays a generated file. Unknown native names fall back to null.
+  var NATIVE_MEANING_EN = {
+    '새봄': 'new spring', '하늘': 'sky', '바다': 'sea', '가람': 'river',
+    '다온': 'all good fortune comes', '라온': 'joyful', '보람': 'worthwhile, rewarding',
+    '나래': 'wings', '산들': 'gentle breeze', '슬기': 'wisdom',
+    '루다': 'to achieve', '한결': 'consistent, unchanging', '별': 'star',
+    '봄': 'spring', '여름': 'summer'
+  };
+  var HANGRYEOL_NATIVE_FALLBACK_KO = '순우리말 이름 중 돌림자 위치에 맞는 이름이 없어 한자 이름으로 조합했습니다';
+  var HANGRYEOL_NATIVE_FALLBACK_EN = 'No pure Korean name matched the hangryeol position — composed with Hanja names instead';
   var WEIGHTS = {
     global: { phonetic: 30, saju: 20, sound: 15, suri: 10, meaning: 15, fluency: 10 },
     ko: { phonetic: 0, saju: 25, sound: 20, suri: 15, meaning: 25, fluency: 15 }
@@ -865,7 +877,10 @@
       given_word: o.given_word || null, birth: o.birth || null, birth_time: o.birth_time || null, saju: o.saju || null,
       gender: o.gender || null, vibe: o.vibe || null, script: o.script || 'any', dialect: o.dialect || 'mainstream',
       pronunciation: o.pronunciation || 'link', strokes_basis: o.strokes_basis || 'won', audience: o.audience || null,
-      roman_style: o.roman_style || 'common', avoid: o.avoid || new Set(), seed: 0, lang: o.lang === 'en' ? 'en' : 'ko'
+      roman_style: o.roman_style || 'common', avoid: o.avoid || new Set(), seed: 0, lang: o.lang === 'en' ? 'en' : 'ko',
+      hangryeol: o.hangryeol || null, hangryeol_hanja: o.hangryeol_hanja || null,
+      hangryeol_pos: o.hangryeol_pos || 'first', hangryeol_input: o.hangryeol_input || null,
+      hangryeol_native_fallback: !!o.hangryeol_native_fallback
     };
   }
 
@@ -889,6 +904,102 @@
     return null;
   }
 
+  /* ------------------------------------------------------------------ hangryeol */
+
+  function hangryeolError(message) { return codedError('BAD_HANGRYEOL', message); }
+
+  function allowedReadingsOf(info) {
+    var out = [];
+    var readings = (info && info.reading) || [];
+    for (var i = 0; i < readings.length; i++) {
+      var allowed = allowedSyllables(readings[i]);
+      for (var j = 0; j < allowed.length; j++) {
+        if (out.indexOf(allowed[j]) < 0) out.push(allowed[j]);
+      }
+    }
+    return out;
+  }
+
+  // parseHangryeol(text, kb) -> { input, syllable, hanja } | null (empty input).
+  // Accepted: 재 / 在 / 재(在) / 在(재), spaces anywhere. `input` is normalized
+  // to 음(한자) when a Hanja is known, otherwise the bare syllable.
+  function parseHangryeol(text, kb) {
+    if (text == null) return null;
+    var stripped = String(text).replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')');
+    if (!stripped) return null;
+    kb = kb || getKB();
+    var chars = Array.from(stripped);
+
+    function formatError() {
+      return hangryeolError("돌림자는 한 글자로 입력해 주세요. 예: 재, 在, 재(在), 在(재) (hangryeol must be one syllable, e.g. 재(在))");
+    }
+    function notInPool(ch) {
+      return hangryeolError("돌림자 한자 '" + ch + "'은(는) 인명용 한자 풀에 없어 쓸 수 없습니다. 예: 재(在)처럼 풀에 있는 한자로 입력해 주세요 (Hanja '" + ch + "' is not in the naming Hanja pool)");
+    }
+    function finish(syllable, hanja) {
+      return {
+        input: hanja ? syllable + '(' + hanja + ')' : syllable,
+        syllable: syllable,
+        hanja: hanja || null
+      };
+    }
+    function checkPair(syllable, hanja) {
+      var info = kb.hanja[hanja];
+      if (!info) throw notInPool(hanja);
+      var allowed = allowedReadingsOf(info);
+      if (allowed.indexOf(syllable) < 0) {
+        throw hangryeolError("돌림자 '" + syllable + '(' + hanja + ")'의 음과 한자가 맞지 않습니다. '" + hanja + "'은(는) '" +
+          allowed.join('/') + "'(으)로 읽습니다. 예: " + allowed[0] + '(' + hanja + ') (syllable and Hanja do not match)');
+      }
+      return finish(syllable, hanja);
+    }
+
+    if (chars.length === 1) {
+      var only = chars[0];
+      if (isSyllable(only)) return finish(only, null);
+      var info1 = kb.hanja[only];
+      if (!info1) throw notInPool(only);
+      var allowed1 = allowedReadingsOf(info1);
+      if (allowed1.length !== 1) {
+        throw hangryeolError("돌림자 한자 '" + only + "'은(는) 음이 여러 개(" + allowed1.join('/') + ')입니다. ' +
+          allowed1[0] + '(' + only + ')처럼 음(한자) 형식으로 입력해 주세요 (Hanja has multiple readings; write e.g. ' +
+          allowed1[0] + '(' + only + '))');
+      }
+      return finish(allowed1[0], only);
+    }
+
+    if (chars.length === 4 && chars[1] === '(' && chars[3] === ')') {
+      var a = chars[0], b = chars[2];
+      if (isSyllable(a) && !isSyllable(b)) return checkPair(a, b);
+      if (!isSyllable(a) && isSyllable(b)) return checkPair(b, a);
+      throw formatError();
+    }
+
+    // Two or more bare Hangul syllables (재승) and every other shape.
+    throw formatError();
+  }
+
+  function hangryeolPositions(ctx) {
+    if (ctx.hangryeol_pos === 'second') return [1];
+    if (ctx.hangryeol_pos === 'any') return [0, 1];
+    return [0];
+  }
+
+  // Actual matched position ('first'|'second') for a length-2 candidate, or null.
+  // Native names match on syllable only; curated/dynamic must also match a
+  // specified hangryeol Hanja at that position.
+  function hangryeolMatchPosition(cand, ctx) {
+    if (!ctx.hangryeol || !cand.given || cand.given.length !== 2) return null;
+    var positions = hangryeolPositions(ctx);
+    for (var i = 0; i < positions.length; i++) {
+      var p = positions[i];
+      if (cand.given.charAt(p) !== ctx.hangryeol) continue;
+      if (!cand.is_native && ctx.hangryeol_hanja && cand.hanja[p] !== ctx.hangryeol_hanja) continue;
+      return p === 0 ? 'first' : 'second';
+    }
+    return null;
+  }
+
   function curatedCandidates(kb) {
     var out = [];
     var i;
@@ -898,7 +1009,7 @@
     }
     for (i = 0; i < kb.native.length; i++) {
       var nt = kb.native[i];
-      out.push({ given: nt.hangul, hanja: [], is_native: true, gender: nt.gender, vibes: nt.vibes.slice(), source: 'native', romanized: nt.romanized, hint_char: nt.hint_char, meaning_ko: nt.meaning_ko });
+      out.push({ given: nt.hangul, hanja: [], is_native: true, gender: nt.gender, vibes: nt.vibes.slice(), source: 'native', romanized: nt.romanized, hint_char: nt.hint_char, meaning_ko: nt.meaning_ko, meaning_en: nt.meaning_en || NATIVE_MEANING_EN[nt.hangul] || null });
     }
     return out;
   }
@@ -933,6 +1044,7 @@
 
   function hanjaPref(kb, ch, ctx) {
     var info = kb.hanja[ch];
+    if (!info) return 0.0;
     var p = 0.0;
     if (ctx.saju) {
       var defi = ctx.saju.deficient_ordered;
@@ -1074,7 +1186,209 @@
     return out;
   }
 
+  // Hanja chars sorted by hanjaPref desc; ties keep the pool's original order.
+  function hanjaByPref(kb, chars, ctx) {
+    return (chars || []).map(function (c, idx) { return [c, idx]; })
+      .sort(function (x, y) {
+        var px = hanjaPref(kb, x[0], ctx), py = hanjaPref(kb, y[0], ctx);
+        if (py !== px) return py - px;
+        return x[1] - y[1];
+      })
+      .map(function (x) { return x[0]; });
+  }
+
+  // Saju potential of one syllable, same scale as dynamicCandidates' pot().
+  // fixedHanja (a specified hangryeol Hanja) restricts the element set to it.
+  function syllablePotential(kb, ctx, syl, fixedHanja) {
+    if (!ctx.saju) return 0.0;
+    var defi = ctx.saju.deficient_ordered;
+    var primary = defi.length ? defi[0] : null;
+    var exc = ctx.saju.excess;
+    var els = new Set();
+    var chars = fixedHanja ? [fixedHanja] : (kb.syl_hanja.get(syl) || []);
+    for (var i = 0; i < chars.length; i++) {
+      var info = kb.hanja[chars[i]];
+      if (info && info.element) els.add(info.element);
+    }
+    els.add(soundElement(chosungOf(syl), ctx.dialect));
+    var anyExc = false, anyDefi = false;
+    els.forEach(function (e) { if (exc.indexOf(e) >= 0) anyExc = true; if (defi.indexOf(e) >= 0) anyDefi = true; });
+    if (anyExc && !anyDefi) return -0.6;
+    if (primary !== null && els.has(primary)) return 1.0;
+    if (anyDefi) return 0.6;
+    return 0.0;
+  }
+
+  // Dynamic composition around a fixed hangryeol syllable. The fixed syllable
+  // is unrestricted by the curated syllable set and by gender; the other
+  // syllable comes from curated-name syllables with the gender filter, avoid,
+  // != hangryeol, != surname syllable and the blocklist applied. Pairs are
+  // prescored 0.45 sound-element + 0.35 saju potential + 0.20 vibe (the same
+  // formula as dynamicCandidates) and the top 120 pairs get Hanja variants:
+  // fixed = specified Hanja only, else hanjaPref top 2; other = top 2; product.
+  function hangryeolCandidates(kb, ctx, limitPairs) {
+    if (limitPairs === undefined) limitPairs = 120;
+    if (!ctx.hangryeol) return [];
+    var fixed = ctx.hangryeol;
+    var fixedOpts;
+    if (ctx.hangryeol_hanja) {
+      fixedOpts = [ctx.hangryeol_hanja];
+    } else {
+      var fixedChars = (kb.syl_hanja.get(fixed) || []).filter(function (c) { return !ctx.avoid.has(c); });
+      fixedOpts = hanjaByPref(kb, fixedChars, ctx).slice(0, 2);
+    }
+    if (!fixedOpts.length) return [];
+
+    var sg = kb.syl_gender;
+    function genderOk(syl) {
+      if (ctx.gender !== 'male' && ctx.gender !== 'female') return true;
+      var gs = sg.get(syl);
+      if (!gs || !gs.size) return true;
+      return gs.has(ctx.gender) || gs.has('unisex');
+    }
+
+    var curatedSyllables = new Set();
+    for (var ci = 0; ci < kb.curated.length; ci++) {
+      var hg = kb.curated[ci].hangul;
+      for (var cj = 0; cj < hg.length; cj++) curatedSyllables.add(hg.charAt(cj));
+    }
+    var snSyl = ctx.surname ? ctx.surname.hangul : null;
+    var others = [];
+    curatedSyllables.forEach(function (s) {
+      if (s === fixed || s === snSyl) return;
+      if (!genderOk(s) || ctx.avoid.has(s)) return;
+      var chars = kb.syl_hanja.get(s);
+      if (!chars || !chars.length) return;
+      if (!chars.some(function (c) { return !ctx.avoid.has(c); })) return;
+      others.push(s);
+    });
+
+    var vibeTags = ctx.vibe && VIBES[ctx.vibe] ? VIBES[ctx.vibe].tags : [];
+    var fixedTags = new Set(hanjaTags(kb, ctx.hangryeol_hanja ? [ctx.hangryeol_hanja] : (kb.syl_hanja.get(fixed) || [])));
+    var fixedPot = syllablePotential(kb, ctx, fixed, ctx.hangryeol_hanja);
+    var snEl = ctx.surname ? ctx.surname.element : null;
+    var positions = hangryeolPositions(ctx);
+
+    var scoredPairs = [];
+    for (var pi2 = 0; pi2 < positions.length; pi2++) {
+      var pos = positions[pi2];
+      for (var oi = 0; oi < others.length; oi++) {
+        var other = others[oi];
+        var giv = pos === 0 ? fixed + other : other + fixed;
+        if (blockedWord(giv, kb)) continue;
+        var ea = soundElement(chosungOf(giv.charAt(0)), ctx.dialect);
+        var eb = soundElement(chosungOf(giv.charAt(1)), ctx.dialect);
+        var rawPairs = [pairScore(ea, eb)];
+        if (snEl) rawPairs.push(pairScore(snEl, ea));
+        var avg = 0.0;
+        for (var ri = 0; ri < rawPairs.length; ri++) avg += rawPairs[ri];
+        avg = avg / rawPairs.length;
+        var soundNorm = Math.max(0.0, Math.min(1.0, (avg + 2) / 4));
+        var toneOk = 0.0;
+        if (!vibeTags.length) {
+          toneOk = 1.0;
+        } else {
+          var otherTags = new Set(hanjaTags(kb, kb.syl_hanja.get(other)));
+          for (var vi = 0; vi < vibeTags.length; vi++) {
+            if (fixedTags.has(vibeTags[vi]) || otherTags.has(vibeTags[vi])) { toneOk = 1.0; break; }
+          }
+        }
+        var potAvg = (fixedPot + syllablePotential(kb, ctx, other, null)) / 2;
+        var q = 0.45 * soundNorm + 0.35 * (potAvg + 0.6) / 1.6 + 0.20 * toneOk;
+        scoredPairs.push([q, giv, pos, other]);
+      }
+    }
+    scoredPairs.sort(function (x, y) {
+      if (y[0] !== x[0]) return y[0] - x[0];
+      return x[1] < y[1] ? -1 : (x[1] > y[1] ? 1 : 0);
+    });
+    var topPairs = scoredPairs.slice(0, limitPairs);
+
+    function otherGender(other) {
+      if (ctx.gender === 'male' || ctx.gender === 'female') return ctx.gender;
+      var gs = sg.get(other);
+      if (gs && gs.size === 1) {
+        if (gs.has('male')) return 'male';
+        if (gs.has('female')) return 'female';
+      }
+      return 'unisex';
+    }
+
+    var out = [];
+    for (var tp = 0; tp < topPairs.length; tp++) {
+      var giv2 = topPairs[tp][1], pos2 = topPairs[tp][2], other2 = topPairs[tp][3];
+      var otherChars = (kb.syl_hanja.get(other2) || []).filter(function (c) { return !ctx.avoid.has(c); });
+      var otherOpts = hanjaByPref(kb, otherChars, ctx).slice(0, 2);
+      if (!otherOpts.length) continue;
+      var opts = pos2 === 0 ? [fixedOpts, otherOpts] : [otherOpts, fixedOpts];
+      for (var c0 = 0; c0 < opts[0].length; c0++) {
+        for (var c1 = 0; c1 < opts[1].length; c1++) {
+          var combo = [opts[0][c0], opts[1][c1]];
+          out.push({
+            given: giv2, hanja: combo, is_native: false,
+            gender: otherGender(other2), vibes: vibesFromTags(hanjaTags(kb, combo)),
+            source: 'dynamic', romanized: prettyRomanized(giv2),
+            hangryeol_position: pos2 === 0 ? 'first' : 'second'
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  function filterPool(kb, ctx, pool, hanjaAvoid) {
+    var out = [];
+    var seen = new Set();
+    for (var j = 0; j < pool.length; j++) {
+      var cand = pool[j];
+      if ((ctx.gender === 'male' || ctx.gender === 'female') && cand.gender !== ctx.gender && cand.gender !== 'unisex') continue;
+      var hitAvoid = false;
+      for (var ai = 0; ai < cand.given.length; ai++) { if (ctx.avoid.has(cand.given.charAt(ai))) { hitAvoid = true; break; } }
+      if (!hitAvoid && hanjaAvoid) {
+        for (var hi = 0; hi < cand.hanja.length; hi++) { if (ctx.avoid.has(cand.hanja[hi])) { hitAvoid = true; break; } }
+      }
+      if (hitAvoid) continue;
+      if (blockedWord(cand.given, kb)) continue;
+      var key = cand.given + '|' + cand.hanja.join('');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(cand);
+    }
+    return out;
+  }
+
+  function buildHangryeolPool(kb, ctx) {
+    ctx.hangryeol_native_fallback = false;
+    var base = curatedCandidates(kb);
+    function matched(source) {
+      var out = [];
+      for (var i = 0; i < base.length; i++) {
+        var c = base[i];
+        if (c.source !== source) continue;
+        var pos = hangryeolMatchPosition(c, ctx);
+        if (!pos) continue;
+        c.hangryeol_position = pos;
+        out.push(c);
+      }
+      return out;
+    }
+    if (ctx.script === 'native') {
+      var nativeMatched = filterPool(kb, ctx, matched('native'), true);
+      if (nativeMatched.length) return nativeMatched;
+      // No pure Korean name fits the hangryeol position: fall back to Hanja
+      // composition (curated matches + dynamic) and flag it for the warning.
+      ctx.hangryeol_native_fallback = true;
+      return filterPool(kb, ctx, matched('curated').concat(hangryeolCandidates(kb, ctx)), true);
+    }
+    var pool = matched('curated');
+    if (ctx.script === 'any') pool = pool.concat(matched('native'));
+    pool = pool.concat(hangryeolCandidates(kb, ctx));
+    return filterPool(kb, ctx, pool, true);
+  }
+
   function buildPool(kb, ctx) {
+    if (ctx.hangryeol) return buildHangryeolPool(kb, ctx);
+    ctx.hangryeol_native_fallback = false;
     var pool = [];
     var base = curatedCandidates(kb);
     for (var i = 0; i < base.length; i++) {
@@ -1087,21 +1401,7 @@
       var dyn = dynamicCandidates(kb, ctx);
       for (var d = 0; d < dyn.length; d++) pool.push(dyn[d]);
     }
-    var out = [];
-    var seen = new Set();
-    for (var j = 0; j < pool.length; j++) {
-      var cand = pool[j];
-      if ((ctx.gender === 'male' || ctx.gender === 'female') && cand.gender !== ctx.gender && cand.gender !== 'unisex') continue;
-      var hitAvoid = false;
-      for (var ai = 0; ai < cand.given.length; ai++) { if (ctx.avoid.has(cand.given.charAt(ai))) { hitAvoid = true; break; } }
-      if (hitAvoid) continue;
-      if (blockedWord(cand.given, kb)) continue;
-      var key = cand.given + '|' + cand.hanja.join('');
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(cand);
-    }
-    return out;
+    return filterPool(kb, ctx, pool, false);
   }
 
   function selectSurname(kb, ctx, pool) {
@@ -1333,7 +1633,9 @@
       given: cand.given, hanja: cand.hanja.slice(), is_native: cand.is_native,
       gender: cand.gender, vibes: cand.vibes, source: cand.source,
       score: pyRound(total, 1), breakdown: breakdown, max: max, components: comps,
-      hint_char: cand.hint_char || null, meaning_ko: cand.meaning_ko || null
+      hint_char: cand.hint_char || null, meaning_ko: cand.meaning_ko || null,
+      meaning_en: cand.meaning_en || null,
+      hangryeol_position: cand.hangryeol_position || null
     };
     if (light) return out;
     var pres = present(cand, ctx, kb, comps, out);
@@ -1359,11 +1661,31 @@
     var reasons = [], warnings = [], reasonsEn = [], warningsEn = [];
     var detail = {};
 
+    // hangryeol (fixed generational syllable) — always the first reason.
+    if (ctx.hangryeol && cand.hangryeol_position) {
+      var hPos = cand.hangryeol_position;
+      var hIdx = hPos === 'second' ? 1 : 0;
+      var hHanja = cand.is_native ? '' : (cand.hanja[hIdx] || '');
+      reasons.push("돌림자 '" + ctx.hangryeol + "'" + (hHanja ? ' ' + hHanja : '') + ' ' +
+        (hPos === 'second' ? '둘째' : '첫째') + ' 글자 고정 — 나머지 글자를 사주·음령오행·수리 기준으로 조합');
+      reasonsEn.push("Hangryeol '" + ctx.hangryeol + "'" + (hHanja ? ' ' + hHanja : '') +
+        ' fixed at the ' + hPos + ' syllable — the other syllable is composed by saju, sound-element and stroke-number criteria');
+      if (ctx.hangryeol_native_fallback) {
+        warnings.push(HANGRYEOL_NATIVE_FALLBACK_KO);
+        warningsEn.push(HANGRYEOL_NATIVE_FALLBACK_EN);
+      }
+    }
+
     // phonetic
     if (ctx.mode === 'global' && comps.phonetic.applicable) {
       var ph = comps.phonetic.detail;
       var tokens = ph.tokens;
       var parts = tokens.map(function (t) { return (t.onset_letter || '∅') + '(' + t.chosung.join('/') + ')'; });
+      // EN reasons carry no Hangul jamo: onsets are romanized instead.
+      var partsEn = tokens.map(function (t) {
+        var rom = t.chosung.map(function (c) { return CHO_ROM[CHOSUNG.indexOf(c)] || '∅'; });
+        return (t.onset_letter || '∅') + '(' + rom.join('/') + ')';
+      });
       var notes = [], notesEn = [];
       if (ph.first) { notes.push('첫 음절 초성 일치(+15)'); notesEn.push('first-syllable onset match (+15)'); }
       if (ph.flow) { notes.push('이어지는 음절 초성 일치(+' + ph.flow + ')'); notesEn.push('next-syllable onset match (+' + ph.flow + ')'); }
@@ -1371,9 +1693,11 @@
       notes.push('로마자 유사도 ' + fmtFixed(sim, 2) + '(+' + fmtFixed(10 * sim, 1) + ')');
       notesEn.push('romanized similarity ' + fmtFixed(sim, 2) + ' (+' + fmtFixed(10 * sim, 1) + ')');
       if (ph.hint) { notes.push('수작업 에코 힌트 적용(최소 26)'); notesEn.push('curated echo hint applied (floor 26)'); }
-      detail.phonetic = { score: ph.score, tokens: tokens.map(function (t) { return { text: t.text, chosung: t.chosung }; }) };
+      detail.phonetic = { score: ph.score, tokens: tokens.map(function (t) {
+        return { text: t.text, chosung: t.chosung, chosung_romanized: t.chosung.map(function (c) { return CHO_ROM[CHOSUNG.indexOf(c)] || '∅'; }) };
+      }) };
       reasons.push('영문 음소 ' + parts.join(' · ') + ' → ' + given + ' (' + notes.join(', ') + ')');
-      reasonsEn.push('English sounds ' + parts.join(' · ') + ' → ' + given + ' (' + notesEn.join(', ') + ')');
+      reasonsEn.push('English sounds ' + partsEn.join(' · ') + ' → ' + given + ' (' + notesEn.join(', ') + ')');
     }
 
     // saju
@@ -1415,7 +1739,9 @@
         var a = els[i - 1], b = els[i];
         var rel = relation(a, b);
         desc.push(sylls[i - 1] + '(' + eff[i - 1] + ELEMENT_HANJA[a] + ')→' + sylls[i] + '(' + eff[i] + ELEMENT_HANJA[b] + ') ' + RELATION_KO[rel]);
-        descEn.push(sylls[i - 1] + '(' + eff[i - 1] + ' ' + ELEMENT_EN[a] + ') → ' + sylls[i] + '(' + eff[i] + ' ' + ELEMENT_EN[b] + ') ' + RELATION_EN[rel]);
+        var romA = CHO_ROM[CHOSUNG.indexOf(eff[i - 1])] || '∅';
+        var romB = CHO_ROM[CHOSUNG.indexOf(eff[i])] || '∅';
+        descEn.push(romanizeSyllable(sylls[i - 1]) + ' (' + romA + ' ' + ELEMENT_EN[a] + ') → ' + romanizeSyllable(sylls[i]) + ' (' + romB + ' ' + ELEMENT_EN[b] + ') ' + RELATION_EN[rel]);
       }
       reasons.push('음령오행: ' + desc.join(', '));
       reasonsEn.push('Sound elements: ' + descEn.join('; '));
@@ -1434,7 +1760,7 @@
       var basisEn = ctx.strokes_basis === 'won' ? 'won-stroke basis' : 'fil-stroke basis';
       reasons.push('수리(' + basisKo + ' 기준): ' + gs);
       reasonsEn.push('Numerology (' + basisEn + '): ' + gsEn);
-      detail.suri = { basis: ctx.strokes_basis, grids: { won: grids.won.number, hyeong: grids.hyeong.number, i: grids.i.number, jeong: grids.jeong.number }, grades: { won: grids.won.grade, hyeong: grids.hyeong.grade, i: grids.i.grade, jeong: grids.jeong.grade } };
+      detail.suri = { basis: ctx.strokes_basis, basis_en: basisEn, grids: { won: grids.won.number, hyeong: grids.hyeong.number, i: grids.i.number, jeong: grids.jeong.number }, grades: { won: grids.won.grade, hyeong: grids.hyeong.grade, i: grids.i.grade, jeong: grids.jeong.grade }, grades_en: { won: GRADE_EN[grids.won.grade] || grids.won.grade, hyeong: GRADE_EN[grids.hyeong.grade] || grids.hyeong.grade, i: GRADE_EN[grids.i.grade] || grids.i.grade, jeong: GRADE_EN[grids.jeong.grade] || grids.jeong.grade } };
       warnings.push('수리는 ' + basisKo + ' 기준, 유파에 따라 다름');
       warningsEn.push('Numerology uses the ' + basisEn + '; schools differ');
     } else if (sc.neutral) {
@@ -1464,9 +1790,16 @@
       if (ctx.saju.boundary) { warnings.push('절입 경계일 — 출생 시각에 따라 월주가 달라질 수 있음'); warningsEn.push('Solar-term boundary day — the month pillar may differ with the birth time'); }
     }
 
-    function dedupe(arr) { var seen = {}; return arr.filter(function (x) { if (seen[x]) return false; seen[x] = true; return true; }); }
-    warnings = dedupe(warnings);
-    warningsEn = dedupe(warningsEn);
+    // Dedupe warnings as ko/en pairs so the two lists stay 1:1 aligned.
+    var seenWarn = {}, dedupedKo = [], dedupedEn = [];
+    for (var wi = 0; wi < warnings.length; wi++) {
+      if (seenWarn[warnings[wi]]) continue;
+      seenWarn[warnings[wi]] = true;
+      dedupedKo.push(warnings[wi]);
+      dedupedEn.push(warningsEn[wi]);
+    }
+    warnings = dedupedKo;
+    warningsEn = dedupedEn;
 
     return {
       full_hangul: fullHangul, full_hanja: fullHanja, romanized: romanized,
@@ -1512,7 +1845,7 @@
       elements: j.elements, ratios: j.ratios, deficient: j.deficient,
       deficient_ordered: j.deficient_ordered, excess: j.excess,
       month_branch_element: j.month_branch_element, day_master_element: j.day_master_element,
-      strength_note: j.strength_note, strength_note_en: j.strength_note_en, method: j.method,
+      strength_note: j.strength_note, strength_note_en: j.strength_note_en, method: j.method, method_en: j.method_en || null,
       notes: j.notes, notes_en: j.notes_en, note: j.note, note_en: j.note_en
     };
   }
@@ -1527,10 +1860,31 @@
       rank: rank, full_hangul: c.full_hangul, full_hanja: c.full_hanja, romanized: c.romanized,
       gender: c.gender, vibes: c.vibes, score: c.score, breakdown: c.breakdown, max: c.max,
       reasons: c.reasons, warnings: c.warnings, reasons_en: c.reasons_en, warnings_en: c.warnings_en,
-      source: c.source, is_native: c.is_native, hanja_info: hanjaInfo
+      source: c.source, is_native: c.is_native, hanja_info: hanjaInfo,
+      hangryeol_position: c.hangryeol_position || null,
+      meaning_en: c.meaning_en || null, detail: c.detail || {}
     };
     if (c.is_native) { out.hint_char = c.hint_char || null; out.meaning_ko = c.meaning_ko || null; }
     return out;
+  }
+
+  // Result meta for the hangryeol; null when unused (issue #3 contract).
+  // hanja_candidates are in hanjaPref order with a specified Hanja first.
+  function hangryeolMeta(kb, ctx) {
+    if (!ctx.hangryeol) return null;
+    var chars = (kb.syl_hanja.get(ctx.hangryeol) || []).filter(function (c) { return !ctx.avoid.has(c); });
+    var ordered = hanjaByPref(kb, chars, ctx);
+    if (ctx.hangryeol_hanja) {
+      ordered = [ctx.hangryeol_hanja].concat(ordered.filter(function (c) { return c !== ctx.hangryeol_hanja; }));
+    }
+    return {
+      input: ctx.hangryeol_input,
+      syllable: ctx.hangryeol,
+      hanja: ctx.hangryeol_hanja || null,
+      hanja_candidates: ordered,
+      position: ctx.hangryeol_pos,
+      native_fallback: !!ctx.hangryeol_native_fallback
+    };
   }
 
   function validTime(t) {
@@ -1604,8 +1958,9 @@
     return (v && allowed.indexOf(v) >= 0) ? v : dflt;
   }
 
-  function buildCtxFromOpts(opts, mode) {
+  function buildCtxFromOpts(opts, mode, kb) {
     var o = opts || {};
+    kb = kb || getKB();
     var ctx = makeContext({
       mode: mode,
       gender: normOpt(o.gender, ['male', 'female', 'unisex'], null),
@@ -1617,8 +1972,25 @@
       audience: o.audience === 'foreign' ? 'foreign' : null,
       roman_style: normOpt(o.roman_style, ['common', 'revised'], 'common'),
       avoid: parseAvoidArg(o.avoid),
-      lang: o.lang === 'en' ? 'en' : 'ko'
+      lang: o.lang === 'en' ? 'en' : 'ko',
+      hangryeol_pos: normOpt(o.hangryeol_pos, ['first', 'second', 'any'], 'first')
     });
+    var parsedHangryeol = parseHangryeol(o.hangryeol, kb);
+    if (parsedHangryeol) {
+      ctx.hangryeol = parsedHangryeol.syllable;
+      ctx.hangryeol_hanja = parsedHangryeol.hanja;
+      ctx.hangryeol_input = parsedHangryeol.input;
+      var conflict = null;
+      ctx.avoid.forEach(function (token) {
+        if (conflict) return;
+        if (String(token).indexOf(ctx.hangryeol) >= 0) conflict = ctx.hangryeol;
+        else if (ctx.hangryeol_hanja && String(token).indexOf(ctx.hangryeol_hanja) >= 0) conflict = ctx.hangryeol_hanja;
+      });
+      if (conflict) {
+        throw hangryeolError("돌림자 '" + ctx.hangryeol_input + "'와(과) 피할 글자 '" + conflict +
+          "'이(가) 겹칩니다. 피할 글자에서 빼 주세요 (hangryeol conflicts with the avoid list)");
+      }
+    }
     if (o.birth) {
       ctx.birth = parseBirth(o.birth);
       if (o.time) {
@@ -1635,27 +2007,36 @@
   function clampCount(c) {
     var n = parseInt(c, 10);
     if (!(n > 0)) n = 5;
-    return Math.max(1, Math.min(10, n));
+    return Math.max(1, Math.min(20, n));
   }
 
   function knameKo(opts) {
     opts = opts || {};
     var kb = getKB();
-    var ctx = buildCtxFromOpts(opts, 'ko');
+    var ctx = buildCtxFromOpts(opts, 'ko', kb);
     ctx.surname = surnameObj(kb, opts.surname, opts.hanja);
     var pool = buildPool(kb, ctx);
+    if (!pool.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid/hangryeol). Try fewer filters.');
     var ranked = rankCandidates(pool, ctx, kb, clampCount(opts.count));
+    if (!ranked.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid/hangryeol). Try fewer filters.');
     var sn = ctx.surname;
     var lang = ctx.lang;
+    var meta = hangryeolMeta(kb, ctx);
     return {
       skill: 'k-name-skill', version: VERSION, mode: 'ko',
-      input: { surname: sn.hangul },
+      input: { surname: sn.hangul, hangryeol: meta ? meta.input : null, hangryeol_pos: meta ? meta.position : null },
       surname: {
-        hangul: sn.hangul, hanja: sn.hanja || '', romanized: sn.romanized.common,
+        hangul: sn.hangul, hanja: sn.hanja || '', hanja_alt: (sn.hanja_alt || []).slice(),
+        romanized: sn.romanized.common,
         element: sn.element || null, strokes: sn.strokes || null, step: 'given',
+        meaning_en: (sn.meaning_en || []).slice(), meaning_ko: sn.meaning_ko || '',
         reason: '입력한 성씨를 그대로 사용합니다.',
         reason_en: 'The surname you entered is kept as is.'
       },
+      hangryeol: meta,
+      hangryeol_position: meta ? meta.position : null,
+      warnings: meta && meta.native_fallback ? [HANGRYEOL_NATIVE_FALLBACK_KO] : [],
+      warnings_en: meta && meta.native_fallback ? [HANGRYEOL_NATIVE_FALLBACK_EN] : [],
       saju: ctx.saju ? publicSaju(ctx.saju) : null,
       weights: filterWeights(WEIGHTS.ko),
       candidates: ranked.map(function (c, i) { return candidatePublic(c, i + 1, kb); }),
@@ -1667,27 +2048,45 @@
   function knameGlobal(opts) {
     opts = opts || {};
     var kb = getKB();
-    var ctx = buildCtxFromOpts(opts, 'global');
+    var ctx = buildCtxFromOpts(opts, 'global', kb);
     var given = String(opts.given == null ? '' : opts.given).trim();
     if (!phonNormalize(given)) throw codedError('BAD_GIVEN', 'enter an English given name (예: Sophia)');
     ctx.given_word = given;
     ctx.surname_input = opts.surname ? String(opts.surname).trim() : null;
     ctx.surname_meaning = opts.surname_meaning ? String(opts.surname_meaning).trim() : null;
     var pool = buildPool(kb, ctx);
-    if (!pool.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid). Try fewer filters.');
+    if (!pool.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid/hangryeol). Try fewer filters.');
     var snInfo = selectSurname(kb, ctx, pool);
+    if (ctx.hangryeol && ctx.surname) {
+      // The surname is only known now; dynamic composition must not reuse
+      // its syllable as the non-hangryeol syllable.
+      pool = pool.filter(function (c) {
+        if (c.source !== 'dynamic' || !c.hangryeol_position) return true;
+        var otherIdx = c.hangryeol_position === 'second' ? 0 : 1;
+        return c.given.charAt(otherIdx) !== ctx.surname.hangul;
+      });
+      if (!pool.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid/hangryeol). Try fewer filters.');
+    }
     var ranked = rankCandidates(pool, ctx, kb, clampCount(opts.count));
+    if (!ranked.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid/hangryeol). Try fewer filters.');
     var sn = ctx.surname;
     var lang = ctx.lang;
+    var meta = hangryeolMeta(kb, ctx);
     return {
       skill: 'k-name-skill', version: VERSION, mode: 'global',
-      input: { given: given },
+      input: { given: given, hangryeol: meta ? meta.input : null, hangryeol_pos: meta ? meta.position : null },
       surname: {
         hangul: sn.hangul, hanja: sn.hanja || '', hanja_alt: (sn.hanja_alt || []).slice(),
         romanized: ctx.roman_style === 'revised' ? sn.romanized.revised : sn.romanized.common,
+        element: sn.element || null, strokes: sn.strokes || null,
+        meaning_en: (sn.meaning_en || []).slice(), meaning_ko: sn.meaning_ko || '',
         step: snInfo.step, reason: snInfo.reason, reason_en: snInfo.reason_en,
         matched: snInfo.candidates.slice(0, 25)
       },
+      hangryeol: meta,
+      hangryeol_position: meta ? meta.position : null,
+      warnings: meta && meta.native_fallback ? [HANGRYEOL_NATIVE_FALLBACK_KO] : [],
+      warnings_en: meta && meta.native_fallback ? [HANGRYEOL_NATIVE_FALLBACK_EN] : [],
       saju: ctx.saju ? publicSaju(ctx.saju) : null,
       weights: filterWeights(WEIGHTS.global),
       candidates: ranked.map(function (c, i) { return candidatePublic(c, i + 1, kb); }),
@@ -1719,12 +2118,14 @@
     VERSION: VERSION,
     setData: setData, getKB: getKB,
     ko: knameKo, global: knameGlobal, hanjaLookup: hanjaLookup, stats: stats,
-    publicSaju: publicSaju,
+    publicSaju: publicSaju, parseHangryeol: parseHangryeol,
     hangul: hangul, ohaeng: ohaeng, saju: saju, suri: suri, phonetics: phonetics,
     engine: {
       WEIGHTS: WEIGHTS, VIBES: VIBES, COMPONENT_EN: COMPONENT_EN, COMPONENT_KO: COMPONENT_KO,
       buildPool: buildPool, selectSurname: selectSurname, scoreCandidate: scoreCandidate,
       rankCandidates: rankCandidates, blockedWord: blockedWord, blockedFull: blockedFull,
+      parseHangryeol: parseHangryeol, hangryeolCandidates: hangryeolCandidates,
+      hangryeolMeta: hangryeolMeta, NATIVE_MEANING_EN: NATIVE_MEANING_EN,
       DISCLAIMER_KO: DISCLAIMER_KO, DISCLAIMER_EN: DISCLAIMER_EN, GRADE_EN: GRADE_EN
     }
   };
