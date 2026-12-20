@@ -36,16 +36,21 @@ var modeBlocks = [mkEl('blk-ko'), mkEl('blk-global')];
 modeBlocks[0].attrs['data-mode-only'] = 'ko'; modeBlocks[1].attrs['data-mode-only'] = 'global';
 function mkCanvasCtx(){
   return {
-    _texts: [], fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
+    _texts: [], _fillRects: 0, _cleared: 0, _strokes: 0,
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
+    globalAlpha: 1, globalCompositeOperation: 'source-over',
     save: function(){}, restore: function(){}, translate: function(){}, rotate: function(){},
     beginPath: function(){}, closePath: function(){}, rect: function(){}, roundRect: function(){},
-    fill: function(){}, stroke: function(){}, fillRect: function(){}, strokeRect: function(){}, arc: function(){},
+    moveTo: function(){}, lineTo: function(){}, arcTo: function(){},
+    fill: function(){}, stroke: function(){ this._strokes++; }, strokeRect: function(){}, arc: function(){},
+    fillRect: function(){ this._fillRects++; }, clearRect: function(){ this._cleared++; },
     fillText: function(t, x, y){ this._texts.push(String(t)); },
     measureText: function(t){ return { width: String(t).length * 20 }; }
   };
 }
 var document = {
   readyState: 'complete', documentElement: {}, title: '',
+  body: mkEl('body'),
   getElementById: getEl,
   querySelector: function(sel){ return null; },
   querySelectorAll: function(sel){
@@ -57,11 +62,24 @@ var document = {
     if (tag === 'canvas') {
       var c = mkEl('canvas');
       c.getContext = function(){ if (!c._ctx) c._ctx = mkCanvasCtx(); return c._ctx; };
+      c.toBlob = function(cb){ cb({ mock: true, type: 'image/png' }); };
+      c.toDataURL = function(){ return 'data:image/png;base64,mock'; };
       return c;
+    }
+    if (tag === 'a') {
+      var a = mkEl('el-a');
+      a.click = function(){ globalThis.__downloads.push({ href: this.href, download: this.download }); };
+      a.remove = function(){};
+      return a;
     }
     return mkEl('el-' + tag);
   },
   addEventListener: function(){}
+};
+globalThis.__downloads = [];
+globalThis.URL = {
+  createObjectURL: function(){ return 'blob:mock'; },
+  revokeObjectURL: function(){}
 };
 globalThis.__copiedText = '';
 globalThis.navigator = {
@@ -99,6 +117,12 @@ def check(cond, label):
 
 
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
+with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
+    index_html = f.read()
+check(index_html.count('?v=0.1.9') >= 4 and '?v=0.1.8' not in index_html,
+      'index.html: asset version query bumped to v=0.1.9')
+check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
+      'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
 check('인명용 한자 533' in ctx.eval("document.getElementById('how-counts').textContent"), 'data counts rendered')
 
@@ -194,7 +218,8 @@ ctx.eval("document.getElementById('surname').value='정'; document.getElementByI
 res_amb = ctx.eval("document.getElementById('results').innerHTML")
 check('한자 미확정 — 수리 미계산' in res_amb and '鄭·丁' in res_amb, 'ambiguous surname card shows candidates + unconfirmed')
 check('?芽' in res_amb, "ambiguous full_hanja keeps '?' placeholder")
-check('>?</text>' not in res_amb, "seal SVG does not stamp '?'")
+pv_amb = json.loads(ctx.eval("JSON.stringify(window.__knameStampPreview || null)"))
+check(bool(pv_amb) and '?' not in ''.join(pv_amb['chars']), "stamp preview never uses the '?' surname placeholder: %r" % (pv_amb.get('chars') if pv_amb else None,))
 
 # Issue #5: disputed 81수리 reason/warning
 ctx.eval("document.getElementById('surname').value='권'; document.getElementById('gender').value=''; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
@@ -231,15 +256,29 @@ def cards():
     return results_html().split('<article class="card cand')[1:]
 
 
-def click_action(action, rank=None):
-    extra = ", 'data-rank': '%s'" % rank if rank is not None else ''
+def click_attrs(action, attrs=None):
+    a = {'data-action': action}
+    if attrs:
+        a.update(attrs)
     ctx.eval(
         "document.getElementById('results').listeners.click({target:{closest:function(sel){"
         " if (sel !== '[data-action]') return null;"
-        " var a = {'data-action': '%s'%s};"
-        " return {getAttribute:function(k){ return a[k] !== undefined ? a[k] : null; }};"
-        "}}});" % (action, extra)
+        " var a = %s;"
+        " return {getAttribute:function(k){ return a[k] !== undefined ? String(a[k]) : null; }};"
+        "}}});" % json.dumps(a, ensure_ascii=True)
     )
+
+
+def click_action(action, rank=None):
+    click_attrs(action, {'data-rank': str(rank)} if rank is not None else None)
+
+
+def click_stamp(key, value):
+    click_attrs('stamp-set', {'data-stamp-key': key, 'data-stamp-value': value})
+
+
+def stamp_preview():
+    return json.loads(ctx.eval("JSON.stringify(window.__knameStampPreview || null)"))
 
 
 def click_card(rank):
@@ -283,7 +322,7 @@ cs0 = cards()
 check(card_count() == 5, 'select/more: initial 5 candidates shown (got %d)' % card_count())
 check('이름 더 보기 (+5개)' in results_html(), 'select/more: show-more button rendered in ko')
 check('5 / 20개 표시 중' in results_html(), 'select/more: shown count text 5 / 20')
-check('is-selected' in cs0[0] and 'class="seal-stamp"' in cs0[0] and '선택됨' in cs0[0]
+check('is-selected' in cs0[0] and 'class="seal-stamp seal-canvas' in cs0[0] and '선택됨' in cs0[0]
       and '이름 카드 저장' in cs0[0] and '공유 문구 복사' in cs0[0] and '이 이름 선택' not in cs0[0],
       'select/more: rank 1 selected by default (seal + save/share + badge)')
 check('is-selected' not in cs0[1] and 'seal-stamp' not in cs0[1] and '이 이름 선택' in cs0[1]
@@ -302,15 +341,17 @@ cs1 = cards()
 n1 = card_name(cs1[0])
 n2 = card_name(cs1[1])
 check(card_count() == 10, 'select: choosing rank 2 keeps 10 shown')
-check('is-selected' in cs1[1] and 'class="seal-stamp"' in cs1[1] and '선택됨' in cs1[1]
+check('is-selected' in cs1[1] and 'class="seal-stamp seal-canvas' in cs1[1] and '선택됨' in cs1[1]
       and '이름 카드 저장' in cs1[1] and '공유 문구 복사' in cs1[1] and '이 이름 선택' not in cs1[1],
       'select: rank 2 becomes selected with seal + save/share')
 check('is-selected' not in cs1[0] and 'seal-stamp' not in cs1[0] and '이 이름 선택' in cs1[0]
       and '이름 카드 저장' not in cs1[0],
       'select: rank 1 loses selection and shows select button')
-check(results_html().count('class="seal-stamp"') == 1, 'select: exactly one seal stamp moved to rank 2')
-seal_part = cs1[1][cs1[1].find('<svg class="seal-stamp"'):cs1[1].find('</svg>') + 6]
-check(n2[1] and all(ch in seal_part for ch in n2[1]), 'select: seal stamps rank 2 hanja %s' % n2[1])
+check(results_html().count('class="seal-stamp seal-canvas') == 1, 'select: exactly one seal canvas moved to rank 2')
+pv2 = stamp_preview()
+check(n2[0] == ''.join(pv2['chars'][:3]) and pv2['chars'][-1] == '인' and pv2['text'] == 'hangul'
+      and pv2['shape'] == 'square' and pv2['font'] == 'serif',
+      'select: rank 2 seal preview is %s + 인 (default square/serif/hangul): %r' % (n2[0], pv2['chars']))
 
 # Save name card uses the selected (rank 2) candidate
 click_action('save-card')
@@ -336,7 +377,7 @@ check(n1[0] not in shared, 'select: share text is not stuck on rank 1 %s' % n1[0
 click_card(3)
 cs2 = cards()
 n3 = card_name(cs2[2])
-check('is-selected' in cs2[2] and 'class="seal-stamp"' in cs2[2] and '이름 카드 저장' in cs2[2],
+check('is-selected' in cs2[2] and 'class="seal-stamp seal-canvas' in cs2[2] and '이름 카드 저장' in cs2[2],
       'select: clicking rank 3 card selects it (%s)' % n3[0])
 check('is-selected' not in cs2[1] and 'seal-stamp' not in cs2[1] and '이 이름 선택' in cs2[1],
       'select: rank 2 reverts to select button')
@@ -384,6 +425,165 @@ check('이름 카드 저장' not in res_en2 and '공유 문구 복사' not in re
       'select/more EN: no Korean new-control labels in EN results')
 check('is-selected' in cs_en[0] and 'seal-stamp' not in cs_en[1], 'select/more EN: rank 1 selected by default')
 ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+
+# --- Korean seal stamp studio (한글도장 스타일 · 도장 꾸미기) ---
+
+cs_st = cards()
+sel_st = cs_st[0]
+cur = card_name(sel_st)
+check('class="stamp-bar"' in sel_st and 'class="stamp-bar"' not in cs_st[1],
+      'stamp: decoration bar is on the selected card only')
+for needle in ['도장 꾸미기', 'data-stamp-key="shape"', 'data-stamp-key="font"', 'data-stamp-key="text"',
+               '>사각<', '>원형<', '>팔각<', '>명조<', '>송명<', '>붓글씨<', '>한글(인)<', '>한자<',
+               'data-action="save-stamp"', '도장 PNG 저장']:
+    check(needle in sel_st, 'stamp: selected card bar contains ' + needle)
+check('data-stamp-key="shape" data-stamp-value="square" aria-pressed="true"' in sel_st,
+      'stamp: square active by default')
+check('data-stamp-key="font" data-stamp-value="serif" aria-pressed="true"' in sel_st,
+      'stamp: serif (Noto Serif KR) active by default')
+check('data-stamp-key="text" data-stamp-value="hangul" aria-pressed="true"' in sel_st,
+      'stamp: hangul(인) active by default')
+check('aria-label="도장 꾸미기"' in sel_st and 'role="group"' in sel_st, 'stamp: bar has accessible group label')
+check('class="seal-stamp seal-canvas' in sel_st and 'aria-label="낙관 도장 미리보기' in sel_st,
+      'stamp: selected card shows the canvas seal preview')
+
+pv = stamp_preview()
+check(pv == {'chars': list(cur[0]) + ['인'], 'text': 'hangul', 'shape': 'square', 'font': 'serif'},
+      'stamp: default preview is 3-syllable hangul + 인 2x2: %r' % (pv,))
+
+# Shape: square -> circle -> octagon -> square
+click_stamp('shape', 'circle')
+sel_st = cards()[0]
+check(stamp_preview()['shape'] == 'circle'
+      and 'data-stamp-key="shape" data-stamp-value="circle" aria-pressed="true"' in sel_st
+      and 'data-stamp-key="shape" data-stamp-value="square" aria-pressed="false"' in sel_st,
+      'stamp: circle shape switches preview and active button')
+click_stamp('shape', 'octagon')
+check(stamp_preview()['shape'] == 'octagon'
+      and 'data-stamp-key="shape" data-stamp-value="octagon" aria-pressed="true"' in cards()[0],
+      'stamp: octagon shape switches preview and active button')
+click_stamp('shape', 'square')
+check(stamp_preview()['shape'] == 'square', 'stamp: back to square')
+
+# Font: serif -> songmyung -> brush -> serif
+click_stamp('font', 'songmyung')
+check(stamp_preview()['font'] == 'songmyung'
+      and 'data-stamp-key="font" data-stamp-value="songmyung" aria-pressed="true"' in cards()[0],
+      'stamp: Song Myung font selected')
+click_stamp('font', 'brush')
+check(stamp_preview()['font'] == 'brush'
+      and 'data-stamp-key="font" data-stamp-value="brush" aria-pressed="true"' in cards()[0],
+      'stamp: Nanum Brush Script font selected')
+click_stamp('font', 'serif')
+check(stamp_preview()['font'] == 'serif', 'stamp: back to serif (Noto Serif KR)')
+
+# Text: hangul(인) -> hanja(印) -> hangul(인)
+click_stamp('text', 'hanja')
+pv_hj = stamp_preview()
+hj_chars = list(cur[1])
+check(pv_hj['text'] == 'hanja' and pv_hj['chars'] == hj_chars + ['印'],
+      'stamp: hanja mode uses full hanja + 印 in 2x2: %r' % (pv_hj['chars'],))
+check('data-stamp-key="text" data-stamp-value="hanja" aria-pressed="true"' in cards()[0],
+      'stamp: hanja button active in hanja mode')
+
+# Save transparent 520x520 stamp PNG in hanja mode
+click_action('save-stamp')
+st = json.loads(ctx.eval(
+    "JSON.stringify(window.__knameLastStamp ? {w: window.__knameLastStamp.width, h: window.__knameLastStamp.height,"
+    " texts: window.__knameLastStamp._ctx._texts, fillRects: window.__knameLastStamp._ctx._fillRects,"
+    " cleared: window.__knameLastStamp._ctx._cleared, strokes: window.__knameLastStamp._ctx._strokes} : null)"))
+check(bool(st) and st['w'] == 520 and st['h'] == 520, 'stamp PNG: 520x520 canvas')
+check(st['fillRects'] == 0 and st['cleared'] == 0 and st['strokes'] > 0,
+      'stamp PNG: transparent background (no fill/clear) with ink strokes: %r'
+      % {k: st[k] for k in ('fillRects', 'cleared', 'strokes')})
+for ch in hj_chars + ['印']:
+    check(ch in st['texts'], 'stamp PNG: hanja mode draws %s' % ch)
+dl = json.loads(ctx.eval("JSON.stringify(globalThis.__downloads.slice(-1)[0] || null)"))
+check(bool(dl) and dl['download'].startswith('k-name-stamp-') and dl['download'].endswith('-hanja.png'),
+      'stamp PNG: download triggered with .png filename: %r' % (dl,))
+
+click_stamp('text', 'hangul')
+pv_hg = stamp_preview()
+check(pv_hg['text'] == 'hangul' and pv_hg['chars'] == list(cur[0]) + ['인'],
+      'stamp: back to hangul(인) mode')
+click_action('save-stamp')
+dl2 = json.loads(ctx.eval("JSON.stringify(globalThis.__downloads.slice(-1)[0] || null)"))
+st2 = json.loads(ctx.eval(
+    "JSON.stringify({texts: window.__knameLastStamp._ctx._texts, fillRects: window.__knameLastStamp._ctx._fillRects})"))
+check(bool(dl2) and dl2['download'].startswith('k-name-stamp-') and dl2['download'].endswith('.png')
+      and not dl2['download'].endswith('-hanja.png'),
+      'stamp PNG: hangul mode filename: %r' % (dl2,))
+check(st2['fillRects'] == 0 and all(ch in st2['texts'] for ch in list(cur[0]) + ['인']),
+      'stamp PNG: hangul mode draws name + 인 on transparent canvas')
+
+# Name card PNG uses the current stamp style (circle + brush + hanja)
+click_stamp('shape', 'circle')
+click_stamp('font', 'brush')
+click_stamp('text', 'hanja')
+click_action('save-card')
+card_seal = json.loads(ctx.eval("JSON.stringify(window.__knameLastCardSeal || null)"))
+check(card_seal == {'chars': hj_chars + ['印'], 'text': 'hanja', 'shape': 'circle', 'font': 'brush'},
+      'name card: seal uses the current stamp style: %r' % (card_seal,))
+
+# EN mode: stamp bar translated with no Hangul leak; selection persists
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+sel_en = cards()[0]
+start = sel_en.find('class="stamp-bar"')
+end = sel_en.find('class="cand-body"', start)
+bar_chunk = sel_en[start:end] if start >= 0 and end > start else ''
+check(len(bar_chunk) > 100 and not has_hangul(bar_chunk),
+      'stamp EN: stamp bar HTML has no Hangul: %r' % bar_chunk[:140])
+bar_text = re.sub(r'<[^>]+>', ' ', bar_chunk)
+for needle in ['Stamp style', 'Shape', 'Square', 'Circle', 'Octagon', 'Font', 'Serif', 'Song Myung', 'Brush',
+               'Text', 'Hangul', 'Hanja', 'Save stamp PNG']:
+    check(needle in bar_text, 'stamp EN: bar contains ' + needle)
+check('data-stamp-key="shape" data-stamp-value="circle" aria-pressed="true"' in sel_en
+      and 'data-stamp-key="font" data-stamp-value="brush" aria-pressed="true"' in sel_en
+      and 'data-stamp-key="text" data-stamp-value="hanja" aria-pressed="true"' in sel_en,
+      'stamp EN: circle/brush/hanja selection persists across language toggle')
+check('aria-label="낙관 도장 미리보기' not in sel_en and 'Korean seal preview' in sel_en,
+      'stamp EN: seal canvas aria-label translated')
+for kr in ['도장 꾸미기', '사각', '원형', '팔각', '명조', '송명', '붓글씨', '한글(인)', '한자', '도장 PNG 저장']:
+    check(kr not in bar_chunk, 'stamp EN: no Korean label %r in stamp bar' % kr)
+click_stamp('shape', 'octagon')
+check(stamp_preview()['shape'] == 'octagon'
+      and 'data-stamp-key="shape" data-stamp-value="octagon" aria-pressed="true"' in cards()[0],
+      'stamp EN: option switch works in EN mode')
+click_action('save-stamp')
+dl_en = json.loads(ctx.eval("JSON.stringify(globalThis.__downloads.slice(-1)[0] || null)"))
+check(bool(dl_en) and dl_en['download'].endswith('-hanja.png'), 'stamp EN: save stamp PNG works in EN mode')
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+
+# Reset stamp style to defaults for the remaining tests
+click_stamp('shape', 'square')
+click_stamp('font', 'serif')
+click_stamp('text', 'hangul')
+check(stamp_preview() == {'chars': list(cur[0]) + ['인'], 'text': 'hangul', 'shape': 'square', 'font': 'serif'},
+      'stamp: defaults restored after reset')
+
+# Pure Korean name: Hanja stamp option is disabled, Hangul only
+ctx.eval("document.getElementById('script').value='native'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+cs_nat = cards()
+nat_name = card_name(cs_nat[0])
+pv_nat = stamp_preview()
+check('is-selected' in cs_nat[0] and nat_name[0] in ('김다온', '김라온', '김가람', '김별', '김봄'),
+      'pure Korean: native candidates rendered (%s)' % nat_name[0])
+check('data-stamp-key="text" data-stamp-value="hanja" aria-pressed="false" disabled' in cs_nat[0],
+      'pure Korean: hanja option disabled')
+check('순우리말 — 한글 전용' in cs_nat[0], 'pure Korean: Hangul-only note shown')
+exp_nat = list(nat_name[0]) + (['인'] if len(nat_name[0]) == 3 else [])
+check(pv_nat['text'] == 'hangul' and pv_nat['chars'] == exp_nat,
+      'pure Korean: seal preview is hangul only: %r' % (pv_nat['chars'],))
+click_stamp('text', 'hanja')
+check(stamp_preview()['text'] == 'hangul', 'pure Korean: hanja switch is ignored')
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+nat_en = cards()[0]
+check('Pure Korean — Hangul only' in nat_en and 'Pure Korean names can use only the Hangul stamp.' in nat_en,
+      'pure Korean EN: Hanja-disabled note translated')
+check('data-stamp-key="text" data-stamp-value="hanja" aria-pressed="false" disabled' in nat_en,
+      'pure Korean EN: hanja option still disabled')
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+ctx.eval("document.getElementById('script').value='any';")
 
 # --- global mode: Korean surname direct select (issue: 외국인 모드 한국 성씨 선택) ---
 

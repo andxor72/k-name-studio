@@ -7,7 +7,7 @@
 
   var PAGE_SIZE = 5;
   var MAX_CANDIDATES = 20; // engine clampCount() caps count at 20
-  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' }, shownCount: PAGE_SIZE, selectedRank: 1 };
+  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' }, shownCount: PAGE_SIZE, selectedRank: 1, stamp: { shape: 'square', font: 'serif', text: 'hangul' }, sealAnimRank: null };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -199,6 +199,7 @@
       'res.hangryeol.badge.first': '첫째 글자',
       'res.hangryeol.badge.second': '둘째 글자',
       'res.save_card': '이름 카드 저장',
+      'res.save_stamp': '도장 PNG 저장',
       'res.copy_share': '공유 문구 복사',
       'res.copied': '복사됐어요',
       'res.select_name': '이 이름 선택',
@@ -206,6 +207,24 @@
       'res.show_more': '이름 더 보기 (+5개)',
       'res.shown_count': '{shown} / {total}개 표시 중',
       'res.more_done': '모든 후보를 다 봤어요',
+      'stamp.bar.aria': '도장 꾸미기',
+      'stamp.shape': '모양',
+      'stamp.shape.aria': '도장 모양',
+      'stamp.shape.square': '사각',
+      'stamp.shape.circle': '원형',
+      'stamp.shape.octagon': '팔각',
+      'stamp.font': '서체',
+      'stamp.font.aria': '도장 서체',
+      'stamp.font.serif': '명조',
+      'stamp.font.songmyung': '송명',
+      'stamp.font.brush': '붓글씨',
+      'stamp.text': '글자',
+      'stamp.text.aria': '도장 글자',
+      'stamp.text.hangul': '한글(인)',
+      'stamp.text.hanja': '한자',
+      'stamp.text.hanja_native': '순우리말 이름은 한글 도장만 쓸 수 있습니다.',
+      'stamp.native_only': '순우리말 — 한글 전용',
+      'stamp.preview.aria': '낙관 도장 미리보기',
 
       'err.NO_SURNAME': '성씨를 입력해 주세요. (예: 김)',
       'err.NO_GIVEN': '영문 이름을 입력해 주세요. (예: Sophia)',
@@ -405,6 +424,7 @@
       'res.hangryeol.badge.first': 'first syllable',
       'res.hangryeol.badge.second': 'second syllable',
       'res.save_card': 'Save name card',
+      'res.save_stamp': 'Save stamp PNG',
       'res.copy_share': 'Copy share text',
       'res.copied': 'Copied',
       'res.select_name': 'Select this name',
@@ -412,6 +432,24 @@
       'res.show_more': 'Show more names (+5)',
       'res.shown_count': '{shown} of {total} shown',
       'res.more_done': 'All candidates are shown',
+      'stamp.bar.aria': 'Stamp style',
+      'stamp.shape': 'Shape',
+      'stamp.shape.aria': 'Stamp shape',
+      'stamp.shape.square': 'Square',
+      'stamp.shape.circle': 'Circle',
+      'stamp.shape.octagon': 'Octagon',
+      'stamp.font': 'Font',
+      'stamp.font.aria': 'Stamp font',
+      'stamp.font.serif': 'Serif',
+      'stamp.font.songmyung': 'Song Myung',
+      'stamp.font.brush': 'Brush',
+      'stamp.text': 'Text',
+      'stamp.text.aria': 'Stamp text',
+      'stamp.text.hangul': 'Hangul',
+      'stamp.text.hanja': 'Hanja',
+      'stamp.text.hanja_native': 'Pure Korean names can use only the Hangul stamp.',
+      'stamp.native_only': 'Pure Korean — Hangul only',
+      'stamp.preview.aria': 'Korean seal preview',
 
       'err.NO_SURNAME': 'Please enter a surname. (e.g. Kim)',
       'err.NO_GIVEN': 'Please enter an English given name. (e.g. Sophia)',
@@ -975,6 +1013,7 @@
     state.last = null;
     state.shownCount = PAGE_SIZE;
     state.selectedRank = 1;
+    state.sealAnimRank = null;
   }
 
   function showMore() {
@@ -993,10 +1032,34 @@
     for (var i = 0; i < cands.length; i++) {
       if (cands[i].rank === rank) {
         state.selectedRank = rank;
+        state.sealAnimRank = null;
         renderResults(false);
         return;
       }
     }
+  }
+
+  function setStampOption(key, value) {
+    if (!value) return;
+    if (key === 'shape') {
+      if (STAMP_SHAPES.indexOf(value) < 0) return;
+      state.stamp.shape = value;
+    } else if (key === 'font') {
+      var ok = false;
+      for (var i = 0; i < STAMP_FONTS.length; i++) { if (STAMP_FONTS[i].id === value) ok = true; }
+      if (!ok) return;
+      state.stamp.font = value;
+    } else if (key === 'text') {
+      if (value !== 'hangul' && value !== 'hanja') return;
+      if (value === 'hanja') {
+        var c = selectedCandidate();
+        if (!c || !hasHanjaStamp(c)) return;
+      }
+      state.stamp.text = value;
+    } else {
+      return;
+    }
+    if (state.last) renderResults(false);
   }
 
   function setBusy(b) {
@@ -1024,6 +1087,7 @@
         state.last = { mode: mode, opts: opts, result: result };
         state.shownCount = PAGE_SIZE;
         state.selectedRank = 1;
+        state.sealAnimRank = null;
         renderResults(true);
       } catch (err) {
         showError(err);
@@ -1069,8 +1133,10 @@
     if (!hasSelected) state.selectedRank = allCands[0].rank;
     if (state.shownCount < PAGE_SIZE) state.shownCount = PAGE_SIZE;
     var shownCands = allCands.slice(0, Math.min(state.shownCount, allCands.length));
+    var animSeal = (state.sealAnimRank !== state.selectedRank);
+    state.sealAnimRank = state.selectedRank;
 
-    html.push('<div class="cand-list">' + shownCands.map(renderCandidate).join('') + '</div>');
+    html.push('<div class="cand-list">' + shownCands.map(function (c) { return renderCandidate(c, animSeal); }).join('') + '</div>');
     if (allCands.length > shownCands.length) {
       html.push('<div class="more-wrap">' +
         '<button type="button" class="btn-more" data-action="show-more">' + esc(t('res.show_more')) + '</button>' +
@@ -1082,6 +1148,7 @@
     if (disclaimer) html.push('<p class="disclaimer">' + esc(disclaimer) + '</p>');
     box.innerHTML = html.join('');
     box.hidden = false;
+    drawSelectedSeal(box);
 
     if (doScroll) {
       var top = box.getBoundingClientRect().top + window.pageYOffset - 76;
@@ -1238,36 +1305,279 @@
   }
 
 
-  function sealChars(c) {
-    // A leading '?' in full_hanja is an unconfirmed-surname placeholder, not
-    // a Hanja character: the seal stamps the given-name Hanja only.
-    var hanja = (!c.is_native && c.full_hanja) ? String(c.full_hanja).replace(/^\?/, '') : '';
-    var src = hanja || c.full_hangul;
-    return String(src || '').split('').filter(function (ch) { return ch.trim() && ch !== '?'; }).slice(0, 3);
+  /* ------------------------------------------------------------------ Korean seal (canvas stamp)
+     한글도장 스타일: 이중 테두리 · 안쪽 선 · 살짝 번진 double-strike 질감 ·
+     2×2 배열(오른쪽 열 위→아래, 왼쪽 열 위→아래). 3음절 이름은 4번째 칸에
+     한글 '인'(한자 모드 '印')을 붙인다. 기법 참고: 예전 KNAME_STUDIO stamp.html. */
+
+  var STAMP_SHAPES = ['square', 'circle', 'octagon'];
+  var STAMP_FONTS = [
+    { id: 'serif', css: 'Noto Serif KR', weight: '900', scale: 0.262 },
+    { id: 'songmyung', css: 'Song Myung', weight: '400', scale: 0.270 },
+    { id: 'brush', css: 'Nanum Brush Script', weight: '400', scale: 0.350 }
+  ];
+  var STAMP_FONT_STACK = '"Noto Serif KR", "Nanum Myeongjo", "Batang", serif';
+  var SEAL_INK = '#b8342a';
+
+  function stampFontById(id) {
+    for (var i = 0; i < STAMP_FONTS.length; i++) { if (STAMP_FONTS[i].id === id) return STAMP_FONTS[i]; }
+    return STAMP_FONTS[0];
   }
-  function sealSvg(c, cls) {
-    var chars = sealChars(c);
-    var n = Math.max(chars.length, 1);
-    var fs = n >= 3 ? 30 : 36;
-    var step = n >= 3 ? 34 : 42;
-    var y0 = 60 - ((n - 1) * step) / 2;
-    var texts = chars.map(function (ch, i) {
-      return '<text x="48" y="' + (y0 + i * step) + '" text-anchor="middle" dominant-baseline="central" font-size="' + fs + '" font-weight="700" fill="#f7f1e3" font-family="serif">' + esc(ch) + '</text>';
-    }).join('');
-    return '<svg class="' + (cls || 'seal-stamp') + '" viewBox="0 0 96 120" aria-hidden="true" focusable="false">' +
-      '<defs><filter id="seal-rough" x="-5%" y="-5%" width="110%" height="110%">' +
-      '<feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>' +
-      '<feDisplacementMap in="SourceGraphic" in2="n" scale="2.4"/></filter></defs>' +
-      '<g filter="url(#seal-rough)"><rect x="4" y="4" width="88" height="112" rx="12" fill="#b8342a"/>' +
-      '<rect x="11" y="11" width="74" height="98" rx="8" fill="none" stroke="#f7f1e3" stroke-width="2" opacity="0.75"/>' +
-      texts + '</g></svg>';
+  function hasHanjaStamp(c) {
+    return !!(c && !c.is_native && c.full_hanja && String(c.full_hanja).replace(/\?/g, '').trim());
+  }
+  function buildSealChars(c, textMode) {
+    var chars = [];
+    if (textMode === 'hanja') {
+      chars = Array.from(String(c.full_hanja || '').replace(/\?/g, '')).filter(function (ch) { return ch && ch.trim(); });
+    }
+    if (!chars.length) {
+      textMode = 'hangul';
+      chars = Array.from(String(c.full_hangul || '')).filter(function (ch) { return ch && ch.trim(); });
+    }
+    chars = chars.slice(0, 4);
+    if (chars.length === 3) chars.push(textMode === 'hanja' ? '印' : '인');
+    return { chars: chars, textMode: textMode };
+  }
+  function stampTextModeFor(c) {
+    return (state.stamp.text === 'hanja' && hasHanjaStamp(c)) ? 'hanja' : 'hangul';
+  }
+  function stampInfoFor(c) {
+    var tm = stampTextModeFor(c);
+    var built = buildSealChars(c, tm);
+    return { chars: built.chars, text: built.textMode, shape: state.stamp.shape, font: state.stamp.font };
+  }
+  function stampSeed(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function stampRnd(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function sealRoundRect(ctx, x, y, w, h, r) {
+    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); return; }
+    var rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y); ctx.lineTo(x + w - rr, y); ctx.lineTo(x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr); ctx.lineTo(x + w - rr, y + h); ctx.lineTo(x + rr, y + h);
+    ctx.lineTo(x, y + h - rr); ctx.lineTo(x, y + rr);
+    ctx.closePath();
+  }
+  function sealPolygon(ctx, cx, cy, r, sides, rot) {
+    ctx.beginPath();
+    for (var i = 0; i < sides; i++) {
+      var ang = rot + i * (Math.PI * 2 / sides);
+      var x = cx + r * Math.cos(ang), y = cy + r * Math.sin(ang);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+  function applySealTexture(ctx, S, rnd, strength) {
+    if (!(strength > 0)) return;
+    var k = (S / 256) * (S / 256);
+    var unit = S / 256;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+    var fine = Math.floor((300 + 700 * strength) * k);
+    for (var i = 0; i < fine; i++) {
+      ctx.globalAlpha = 0.08 + rnd() * 0.34 * strength;
+      ctx.beginPath();
+      ctx.arc(rnd() * S, rnd() * S, (0.3 + rnd() * 1.3 * (0.5 + strength)) * unit, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    var patches = Math.floor((8 + 30 * strength) * k);
+    for (var j = 0; j < patches; j++) {
+      ctx.globalAlpha = 0.05 + rnd() * 0.14 * strength;
+      ctx.beginPath();
+      ctx.arc(rnd() * S, rnd() * S, (1.4 + rnd() * 4.0 * strength) * unit, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    var scratches = Math.floor(10 * strength * k);
+    ctx.lineWidth = 0.8 * unit;
+    for (var s = 0; s < scratches; s++) {
+      ctx.globalAlpha = 0.10 * strength;
+      var x = rnd() * S, y = rnd() * S, len = (6 + rnd() * 22) * unit, ang = rnd() * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  function drawSeal(ctx, S, info, opts) {
+    opts = opts || {};
+    var shape = STAMP_SHAPES.indexOf(info.shape) >= 0 ? info.shape : 'square';
+    var font = stampFontById(info.font);
+    var chars = (info.chars || []).slice(0, 4);
+    var rnd = stampRnd(stampSeed(chars.join('') + '|' + shape + '|' + font.id));
+    var jit = function (amt) { return (rnd() - 0.5) * amt * S; };
+    var cx = S / 2, cy = S / 2;
+    var outerR = shape === 'circle' ? 0.445 * S : (shape === 'octagon' ? 0.478 * S : 0.440 * S);
+    var innerR = shape === 'circle' ? 0.386 * S : (shape === 'octagon' ? 0.416 * S : 0.382 * S);
+
+    function pathShape(rad) {
+      if (shape === 'circle') { ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.closePath(); }
+      else if (shape === 'octagon') { sealPolygon(ctx, cx, cy, rad, 8, -Math.PI / 8); }
+      else { sealRoundRect(ctx, cx - rad, cy - rad, rad * 2, rad * 2, rad * 0.20); }
+    }
+    function strokeShape(rad, lw, alpha, ox, oy) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = lw;
+      if (ox || oy) ctx.translate(ox, oy);
+      pathShape(rad);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = SEAL_INK; ctx.fillStyle = SEAL_INK;
+
+    // 1. 이중 테두리 + 안쪽 선 (살짝 어긋난 두 번 찍기)
+    strokeShape(outerR, 0.048 * S, 0.96, jit(0.012), jit(0.012));
+    strokeShape(outerR * 0.994, 0.030 * S, 0.40, jit(0.020), jit(0.020));
+    strokeShape(innerR, 0.014 * S, 0.92, 0, 0);
+
+    // 2. 글자 (2×2 또는 세로 배열, double-strike)
+    function fontSpec(size) { return font.weight + ' ' + size + 'px "' + font.css + '", ' + STAMP_FONT_STACK; }
+    function fitChar(ch, base, maxW) {
+      var size = base;
+      while (size > S * 0.05) {
+        ctx.font = fontSpec(size);
+        if (ctx.measureText(ch).width <= maxW) break;
+        size -= Math.max(1, size * 0.04);
+      }
+      return size;
+    }
+    function drawChar(ch, x, y, size) {
+      ctx.font = fontSpec(size);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = SEAL_INK;
+      ctx.save();
+      ctx.globalAlpha = 0.97;
+      ctx.fillText(ch, x, y);
+      // 살짝 번진 두 번째 찍기
+      ctx.globalAlpha = 0.30;
+      ctx.fillText(ch, x + jit(0.010), y + jit(0.010));
+      ctx.restore();
+    }
+
+    var n = chars.length;
+    var baseSize = font.scale * S;
+    if (n >= 3) {
+      var four = chars.slice(0, 4);
+      while (four.length < 4) four.push('');
+      var colOff = 0.176 * S, rowOff = 0.170 * S;
+      var cellW = 0.295 * S;
+      var size4 = baseSize;
+      for (var i = 0; i < four.length; i++) { if (four[i]) size4 = Math.min(size4, fitChar(four[i], baseSize, cellW)); }
+      // 전통 낙관 순서: 오른쪽 열 위→아래, 왼쪽 열 위→아래
+      var pos = [[cx + colOff, cy - rowOff], [cx + colOff, cy + rowOff], [cx - colOff, cy - rowOff], [cx - colOff, cy + rowOff]];
+      for (var p = 0; p < 4; p++) { if (four[p]) drawChar(four[p], pos[p][0], pos[p][1], size4); }
+    } else if (n === 2) {
+      var size2 = Math.min(fitChar(chars[0], baseSize * 1.05, 0.62 * S), fitChar(chars[1], baseSize * 1.05, 0.62 * S));
+      drawChar(chars[0], cx, cy - 0.175 * S, size2);
+      drawChar(chars[1], cx, cy + 0.175 * S, size2);
+    } else if (n === 1) {
+      drawChar(chars[0], cx, cy, fitChar(chars[0], baseSize * 1.45, 0.62 * S));
+    }
+
+    // 3. 번짐 질감 (투명 잉크 여백)
+    if (opts.texture !== 0) applySealTexture(ctx, S, rnd, opts.texture == null ? 0.78 : opts.texture);
+    ctx.restore();
+  }
+  function makeStampCanvas(c, size, texture) {
+    var S = size || 520;
+    var info = stampInfoFor(c);
+    var canvas = document.createElement('canvas');
+    canvas.width = S; canvas.height = S;
+    var ctx = canvas.getContext ? canvas.getContext('2d') : null;
+    if (ctx) drawSeal(ctx, S, info, { texture: texture });
+    return { canvas: canvas, info: info };
+  }
+  function renderSealToCanvas(canvas, c) {
+    if (!canvas || !canvas.getContext) return null;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    var S = canvas.width || 256;
+    if (ctx.clearRect) ctx.clearRect(0, 0, S, S);
+    var info = stampInfoFor(c);
+    drawSeal(ctx, S, info, { texture: 0.72 });
+    return info;
+  }
+  var stampFontsRequested = {};
+  function loadStampFonts(text) {
+    if (!text || !document.fonts || !document.fonts.load) return;
+    if (stampFontsRequested[text]) return;
+    stampFontsRequested[text] = true;
+    var specs = ['900 64px "Noto Serif KR"', '400 64px "Song Myung"', '400 64px "Nanum Brush Script"'];
+    var pending = [];
+    for (var i = 0; i < specs.length; i++) {
+      try { pending.push(document.fonts.load(specs[i], text)); } catch (e) {}
+    }
+    if (!pending.length || typeof Promise === 'undefined' || !Promise.all) return;
+    Promise.all(pending).then(function () {
+      var box = $('results');
+      if (!box || box.hidden) return;
+      var c = selectedCandidate();
+      var canvas = box.querySelector ? box.querySelector('.cand.is-selected canvas.seal-canvas') : null;
+      if (c && canvas && canvas.getContext) renderSealToCanvas(canvas, c);
+    }).catch(function () {});
+  }
+  function drawSelectedSeal(box) {
+    var c = selectedCandidate();
+    if (!c) return;
+    var info = stampInfoFor(c);
+    window.__knameStampPreview = info;
+    var canvas = box && box.querySelector ? box.querySelector('.cand.is-selected canvas.seal-canvas') : null;
+    if (canvas && canvas.getContext) renderSealToCanvas(canvas, c);
+    loadStampFonts(info.chars.join(''));
   }
   function fmtScore(v) {
     var r = Math.round(v * 10) / 10;
     return (r % 1 === 0) ? String(r) : r.toFixed(1);
   }
 
-  function renderCandidate(c) {
+  function renderStampBar(c) {
+    var t = function (k) { return tr(k); };
+    var st = state.stamp;
+    var canHanja = hasHanjaStamp(c);
+    var shapeBtns = STAMP_SHAPES.map(function (s) {
+      var on = st.shape === s;
+      return '<button type="button" class="stamp-opt' + (on ? ' is-active' : '') + '" data-action="stamp-set" data-stamp-key="shape" data-stamp-value="' + s + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(t('stamp.shape.' + s)) + '</button>';
+    }).join('');
+    var fontBtns = STAMP_FONTS.map(function (f) {
+      var on = st.font === f.id;
+      return '<button type="button" class="stamp-opt' + (on ? ' is-active' : '') + '" data-action="stamp-set" data-stamp-key="font" data-stamp-value="' + f.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(t('stamp.font.' + f.id)) + '</button>';
+    }).join('');
+    var textMode = stampTextModeFor(c);
+    var hangulOn = textMode === 'hangul';
+    var hanjaOn = textMode === 'hanja';
+    var textBtns = '<button type="button" class="stamp-opt' + (hangulOn ? ' is-active' : '') + '" data-action="stamp-set" data-stamp-key="text" data-stamp-value="hangul" aria-pressed="' + (hangulOn ? 'true' : 'false') + '">' + esc(t('stamp.text.hangul')) + '</button>' +
+      '<button type="button" class="stamp-opt' + (hanjaOn ? ' is-active' : '') + '" data-action="stamp-set" data-stamp-key="text" data-stamp-value="hanja" aria-pressed="' + (hanjaOn ? 'true' : 'false') + '"' +
+      (canHanja ? '' : ' disabled title="' + esc(t('stamp.text.hanja_native')) + '"') + '>' + esc(t('stamp.text.hanja')) + '</button>';
+    return '<div class="stamp-bar" role="group" aria-label="' + esc(t('stamp.bar.aria')) + '">' +
+      '<div class="stamp-row"><span class="stamp-label">' + esc(t('stamp.shape')) + '</span>' +
+        '<div class="stamp-opts" role="group" aria-label="' + esc(t('stamp.shape.aria')) + '">' + shapeBtns + '</div></div>' +
+      '<div class="stamp-row"><span class="stamp-label">' + esc(t('stamp.font')) + '</span>' +
+        '<div class="stamp-opts" role="group" aria-label="' + esc(t('stamp.font.aria')) + '">' + fontBtns + '</div></div>' +
+      '<div class="stamp-row"><span class="stamp-label">' + esc(t('stamp.text')) + '</span>' +
+        '<div class="stamp-opts" role="group" aria-label="' + esc(t('stamp.text.aria')) + '">' + textBtns + '</div>' +
+        (canHanja ? '' : '<span class="stamp-note">' + esc(t('stamp.native_only')) + '</span>') + '</div>' +
+      '<div class="stamp-save-row"><button type="button" class="btn-share btn-share--ghost stamp-save" data-action="save-stamp">' + esc(t('res.save_stamp')) + '</button></div>' +
+      '</div>';
+  }
+
+  function renderCandidate(c, animateSeal) {
     var t = function (k) { return tr(k); };
     var lang = state.lang;
     var reasons = (lang === 'en' ? (c.reasons_en || []) : c.reasons) || [];
@@ -1302,7 +1612,10 @@
     out.push('</div>');
     out.push('<div class="cand-score"><span class="score-num">' + esc(c.score) + '</span><span class="score-max">/ ' + esc(c.score_max || 100) + '</span>' +
       '<span class="score-track"><span class="score-fill" style="width:' + Math.max(0, Math.min(100, Number(c.score) || 0)) + '%"></span></span></div>');
-    if (selected) out.push(sealSvg(c));
+    if (selected) {
+      var sealLabel = t('stamp.preview.aria') + ' ' + (lang === 'en' ? c.romanized : c.full_hangul);
+      out.push('<canvas class="seal-stamp seal-canvas' + (animateSeal ? ' seal-anim' : '') + '" width="256" height="256" role="img" aria-label="' + esc(sealLabel) + '"></canvas>');
+    }
     out.push('</div>');
     out.push('<div class="share-actions">');
     if (selected) {
@@ -1313,6 +1626,7 @@
       out.push('<button type="button" class="btn-share btn-share--ghost btn-select" data-action="select-cand" data-rank="' + esc(c.rank) + '">' + esc(t('res.select_name')) + '</button>');
     }
     out.push('</div>');
+    if (selected) out.push(renderStampBar(c));
 
     out.push('<div class="cand-body">');
     out.push('<div class="bd-wrap"><p class="sub-head">' + esc(t('res.breakdown')) + '</p><div class="bd-list">');
@@ -1407,26 +1721,13 @@
     }
     return '내 한국 이름은 ' + c.full_hangul + (hanja ? '(' + hanja + ')' : '') + ' — ' + score + '. 이름과 생일만 넣으면 계산해서 지어 줍니다. #한국이름 #이름짓기 #KName';
   }
-  function drawSealCanvas(ctx, c, cx, cy, w, h) {
-    var chars = sealChars(c);
+  function drawSealOnCard(ctx, c, cx, cy, size) {
+    var made = makeStampCanvas(c, 400, 0.75);
+    window.__knameLastCardSeal = made.info;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(-3 * Math.PI / 180);
-    ctx.fillStyle = '#b8342a';
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, 18); else ctx.rect(-w / 2, -h / 2, w, h);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(247,241,227,.8)'; ctx.lineWidth = 3;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24, 12); else ctx.rect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24);
-    ctx.stroke();
-    ctx.fillStyle = '#f7f1e3';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    var n = Math.max(chars.length, 1);
-    var fs = n >= 3 ? w * 0.34 : w * 0.44;
-    ctx.font = '700 ' + fs + 'px serif';
-    var step = h / (n + 0.6);
-    chars.forEach(function (ch, i) { ctx.fillText(ch, 0, -h / 2 + step * (i + 0.8)); });
+    if (ctx.drawImage) ctx.drawImage(made.canvas, -size / 2, -size / 2, size, size);
     ctx.restore();
   }
   function makeNameCard(c) {
@@ -1448,7 +1749,7 @@
     ctx.fillText(c.full_hangul, W / 2, 470);
     if (!c.is_native && c.full_hanja) {
       // A leading '?' stays as a visible placeholder for the unconfirmed
-      // surname Hanja on the card text; the seal (drawSealCanvas) omits it.
+      // surname Hanja on the card text; the seal stamp (buildSealChars) omits it.
       ctx.font = '700 92px serif'; ctx.fillStyle = '#574d43';
       ctx.fillText(c.full_hanja.split('').join(' '), W / 2, 620);
     }
@@ -1461,7 +1762,7 @@
       ctx.font = '400 36px sans-serif'; ctx.fillStyle = '#574d43';
       wrapText(ctx, reasons[0], W / 2 - 90, 848, W - 430, 50, 3);
     }
-    drawSealCanvas(ctx, c, W - 220, H - 285, 170, 212);
+    drawSealOnCard(ctx, c, W - 210, H - 290, 200);
     ctx.font = '500 34px sans-serif'; ctx.fillStyle = '#8b8073';
     ctx.fillText('K-Name Studio · ' + SITE_URL.replace('https://', ''), W / 2, H - 120);
     return canvas;
@@ -1475,19 +1776,41 @@
     if (line) lines.push(line);
     lines.slice(0, maxLines).forEach(function (l, i) { ctx.fillText(l, cx, y + i * lh); });
   }
+  function triggerPngDownload(canvas, filename) {
+    function clickUrl(url) {
+      var a = document.createElement('a');
+      a.href = url; a.download = filename;
+      if (a.style) a.style.display = 'none';
+      if (document.body && document.body.appendChild) document.body.appendChild(a);
+      if (a.click) a.click();
+      if (a.remove) a.remove();
+      if (String(url).indexOf('blob:') === 0 && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      }
+    }
+    try {
+      if (canvas.toBlob) {
+        canvas.toBlob(function (blob) {
+          if (!blob) { clickUrl(canvas.toDataURL('image/png')); return; }
+          clickUrl(URL.createObjectURL(blob));
+        }, 'image/png');
+      } else if (canvas.toDataURL) {
+        clickUrl(canvas.toDataURL('image/png'));
+      }
+    } catch (e) {}
+  }
   function saveNameCard() {
     var c = selectedCandidate(); if (!c) return;
     var canvas = makeNameCard(c);
     window.__knameLastCard = canvas;
-    if (canvas.toBlob) {
-      canvas.toBlob(function (blob) {
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'k-name-' + c.romanized.replace(/\s+/g, '-').toLowerCase() + '.png';
-        document.body.appendChild(a); a.click(); a.remove();
-        window.setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-      }, 'image/png');
-    }
+    triggerPngDownload(canvas, 'k-name-' + c.romanized.replace(/\s+/g, '-').toLowerCase() + '.png');
+  }
+  function saveStampPng() {
+    var c = selectedCandidate(); if (!c) return;
+    var made = makeStampCanvas(c, 520, 0.82);
+    window.__knameLastStamp = made.canvas;
+    var base = String(c.romanized || c.full_hangul || 'k-name').replace(/\s+/g, '-').toLowerCase();
+    triggerPngDownload(made.canvas, 'k-name-stamp-' + base + (made.info.text === 'hanja' ? '-hanja' : '') + '.png');
   }
   function copyShare(btn) {
     var c = selectedCandidate(); if (!c) return;
@@ -1540,6 +1863,8 @@
         else if (action === 'copy-share') copyShare(btn);
         else if (action === 'select-cand') selectCandidate(btn.getAttribute('data-rank'));
         else if (action === 'show-more') showMore();
+        else if (action === 'stamp-set') setStampOption(btn.getAttribute('data-stamp-key'), btn.getAttribute('data-stamp-value'));
+        else if (action === 'save-stamp') saveStampPng();
         return;
       }
       // Clicking anywhere else on a candidate card selects that name too.
@@ -1573,6 +1898,14 @@
     });
     setMode('ko');
     applyStaticI18n();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      try {
+        document.fonts.ready.then(function () {
+          var box = $('results');
+          if (box && !box.hidden) drawSelectedSeal(box);
+        });
+      } catch (e) {}
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
