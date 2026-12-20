@@ -123,6 +123,24 @@ for bad in ['재승', '재(賢)']:
     check(len(err_h) > 0, 'hangryeol error shown for %s: %s' % (bad, err_h))
 ctx.eval("document.getElementById('hangryeol').value='';")
 
+# Issue #5: ambiguous surname card + '?' full_hanja, seal never stamps '?'
+ctx.eval("document.getElementById('surname').value='정'; document.getElementById('hanja').value=''; document.getElementById('birth').value='1990-05-17'; document.getElementById('gender').value='female'; document.getElementById('vibe').value=''; document.getElementById('script').value='any'; document.getElementById('avoid').value=''; document.getElementById('hangryeol').value=''; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_amb = ctx.eval("document.getElementById('results').innerHTML")
+check('한자 미확정 — 수리 미계산' in res_amb and '鄭·丁' in res_amb, 'ambiguous surname card shows candidates + unconfirmed')
+check('?芽' in res_amb, "ambiguous full_hanja keeps '?' placeholder")
+check('>?</text>' not in res_amb, "seal SVG does not stamp '?'")
+
+# Issue #5: disputed 81수리 reason/warning
+ctx.eval("document.getElementById('surname').value='권'; document.getElementById('gender').value=''; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_disp = ctx.eval("document.getElementById('results').innerHTML")
+check('(갈림)' in res_disp and '81수리 51은' in res_disp, 'disputed suri reason + warning rendered')
+
+# Issue #5: global surname is a suggestion with alternatives (Parker -> default)
+ctx.eval("document.querySelectorAll('.mode-tab')[1].listeners.click(); document.getElementById('given').value='Sophia'; document.getElementById('gsurname').value='Parker'; document.getElementById('surname-meaning').value=''; document.getElementById('birth').value='1995-03-12'; document.getElementById('gender').value='female'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_sug = ctx.eval("document.getElementById('results').innerHTML")
+check('후보 1순위 제안' in res_sug and '다른 후보' in res_sug and '이(李)' in res_sug, 'global surname suggested + alternatives rendered')
+ctx.eval("document.querySelectorAll('.mode-tab')[0].listeners.click(); document.getElementById('surname').value='김'; document.getElementById('birth').value='1990-05-17';")
+
 # EN mode: date/time become text inputs, error text English, no Korean UI in results header
 ctx.eval("document.getElementById('lang-toggle').listeners.click();")
 check(ctx.eval("document.getElementById('birth').type") == 'text', 'EN birth input is text (no native calendar)')

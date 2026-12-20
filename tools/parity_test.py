@@ -27,7 +27,7 @@ def py_cli(mode, opts):
         'dialect': '--dialect', 'pronunciation': '--pronunciation', 'strokes_basis': '--strokes',
         'audience': '--audience', 'count': '--count', 'given': '--given',
         'surname_meaning': '--surname-meaning', 'roman_style': '--roman-style',
-        'hangryeol': '--hangryeol', 'hangryeol_pos': '--hangryeol-pos',
+        'hangryeol': '--hangryeol', 'hangryeol_pos': '--hangryeol-pos', 'seed': '--seed',
     }
     for k, v in opts.items():
         if k == 'lang':
@@ -100,6 +100,12 @@ CASES = [
     ('ko', {'surname': '김', 'script': 'native', 'hangryeol': '하', 'count': 5}),
     ('ko', {'surname': '김', 'script': 'native', 'hangryeol': '재', 'count': 5}),
     ('global', {'given': 'Sophia', 'hangryeol': '수', 'hangryeol_pos': 'second', 'count': 3}),
+    # Issue #5 P0 additions
+    ('ko', {'surname': '정', 'birth': '1990-05-17', 'gender': 'female', 'count': 5}),
+    ('ko', {'surname': '정', 'hanja': '丁', 'birth': '1990-05-17', 'gender': 'female', 'count': 5}),
+    ('global', {'given': 'Sophia', 'surname': 'Parker', 'count': 5}),
+    ('ko', {'surname': '김', 'hangryeol': '현', 'hangryeol_pos': 'any', 'count': 12}),
+    ('ko', {'surname': '권', 'birth': '1990-05-17', 'count': 5}),  # disputed 81수리 51 (권다혜 정격 51)
 ]
 
 fails = 0
