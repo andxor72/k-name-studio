@@ -1535,11 +1535,13 @@
         }
         return finish(mChosen, 'meaning', null,
           hits.map(function (sn) { return sn.hangul; }),
-          function () {
-            return "뜻 '" + ctx.surname_meaning + "' → 뜻이 이어지는 성씨 " + altString(mChosen) + '를 골랐습니다.';
+          function (alts) {
+            return "뜻 '" + ctx.surname_meaning + "' → 뜻이 이어지는 성씨 " + altString(mChosen) + ' 후보를 골랐습니다.' +
+              (alts.length ? ' 다른 후보: ' + alts.map(altString).join('·') + '.' : '');
           },
-          function () {
-            return 'Meaning "' + ctx.surname_meaning + '" → chose ' + altStringEn(mChosen) + ', whose meaning connects.';
+          function (alts) {
+            return 'Meaning "' + ctx.surname_meaning + '" → chose ' + altStringEn(mChosen) + ' as the surname whose meaning connects.' +
+              (alts.length ? ' Other candidates: ' + alts.map(altStringEn).join(' · ') + '.' : '');
           });
       }
     }
@@ -1741,21 +1743,6 @@
     var reasons = [], warnings = [], reasonsEn = [], warningsEn = [];
     var detail = {};
 
-    // hangryeol (fixed generational syllable) — always the first reason.
-    if (ctx.hangryeol && cand.hangryeol_position) {
-      var hPos = cand.hangryeol_position;
-      var hIdx = hPos === 'second' ? 1 : 0;
-      var hHanja = cand.is_native ? '' : (cand.hanja[hIdx] || '');
-      reasons.push("돌림자 '" + ctx.hangryeol + "'" + (hHanja ? ' ' + hHanja : '') + ' ' +
-        (hPos === 'second' ? '둘째' : '첫째') + ' 글자 고정 — 나머지 글자를 사주·음령오행·수리 기준으로 조합');
-      reasonsEn.push("Hangryeol '" + prettyRomanized(ctx.hangryeol) + "'" + (hHanja ? ' ' + hHanja : '') +
-        ' fixed at the ' + hPos + ' syllable — the other syllable is composed by saju, sound-element and stroke-number criteria');
-      if (ctx.hangryeol_native_fallback) {
-        warnings.push(HANGRYEOL_NATIVE_FALLBACK_KO);
-        warningsEn.push(HANGRYEOL_NATIVE_FALLBACK_EN);
-      }
-    }
-
     // phonetic
     if (ctx.mode === 'global' && comps.phonetic.applicable) {
       var ph = comps.phonetic.detail;
@@ -1856,6 +1843,21 @@
     } else {
       warnings.push('수리 해당 없음(순우리말·한자 없음) — 점수 항목에서 제외하고 나머지 항목으로 정규화');
       warningsEn.push('4-grid numerology not applicable (pure Korean / no Hanja) — excluded from scoring; remaining components normalized to 100');
+    }
+
+    // hangryeol (fixed generational syllable) — after suri, before tone (matches engine.py)
+    if (ctx.hangryeol && cand.hangryeol_position) {
+      var hPos = cand.hangryeol_position;
+      var hIdx = hPos === 'second' ? 1 : 0;
+      var hHanja = cand.is_native ? '' : (cand.hanja[hIdx] || '');
+      reasons.push("돌림자 '" + ctx.hangryeol + "'" + (hHanja ? ' ' + hHanja : '') + ' ' +
+        (hPos === 'second' ? '둘째' : '첫째') + ' 글자 고정 — 나머지 글자를 사주·음령오행·수리 기준으로 조합');
+      reasonsEn.push("Hangryeol '" + prettyRomanized(ctx.hangryeol) + "'" + (hHanja ? ' ' + hHanja : '') +
+        ' fixed at the ' + hPos + ' syllable — the other syllable is composed by saju, sound-element and stroke-number criteria');
+      if (ctx.hangryeol_native_fallback && !cand.is_native) {
+        warnings.push(HANGRYEOL_NATIVE_FALLBACK_KO);
+        warningsEn.push(HANGRYEOL_NATIVE_FALLBACK_EN);
+      }
     }
 
     // meaning
