@@ -21,6 +21,8 @@ function mkEl(id) {
     addEventListener: function(ev, fn){ this.listeners[ev] = fn; },
     getAttribute: function(k){ return this.attrs[k] !== undefined ? this.attrs[k] : null; },
     setAttribute: function(k,v){ this.attrs[k] = v; },
+    removeAttribute: function(k){ delete this.attrs[k]; },
+    focus: function(){}, scrollIntoView: function(){},
     querySelector: function(sel){ if (!this._q) this._q = {}; if (!this._q[sel]) this._q[sel] = mkEl(sel); return this._q[sel]; },
     getBoundingClientRect: function(){ return { top: 100 }; }
   };
@@ -33,6 +35,7 @@ modeBlocks[0].attrs['data-mode-only'] = 'ko'; modeBlocks[1].attrs['data-mode-onl
 var document = {
   readyState: 'complete', documentElement: {}, title: '',
   getElementById: getEl,
+  querySelector: function(sel){ return null; },
   querySelectorAll: function(sel){
     if (sel === '.mode-tab') return tabs;
     if (sel === '[data-mode-only]') return modeBlocks;
@@ -103,6 +106,31 @@ ctx.eval("document.getElementById('lang-toggle').listeners.click();")
 ctx.eval("document.getElementById('surname').value='김철수'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
 err2 = ctx.eval("document.getElementById('form-error').textContent")
 check('한 글자' in err2, 'bad surname error: ' + err2)
+
+# hangryeol (issue #3)
+ctx.eval("document.getElementById('surname').value='김'; document.getElementById('birth').value='1990-05-17'; document.getElementById('hangryeol').value='재'; document.getElementById('hangryeol-pos').value='first'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_h = ctx.eval("document.getElementById('results').innerHTML")
+check('김재' in res_h and '돌림자' in res_h and '첫째 글자' in res_h, 'hangryeol first-syllable results + badge')
+ctx.eval("document.getElementById('hangryeol').value='현'; document.getElementById('hangryeol-pos').value='second'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_h2 = ctx.eval("document.getElementById('results').innerHTML")
+check('현' in res_h2 and '둘째 글자' in res_h2, 'hangryeol second-syllable results + badge')
+ctx.eval("document.getElementById('hangryeol-pos').value='any'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_h3 = ctx.eval("document.getElementById('results').innerHTML")
+check('첫째 글자' in res_h3 or '둘째 글자' in res_h3, 'hangryeol any-position badge present')
+for bad in ['재승', '재(賢)']:
+    ctx.eval("document.getElementById('hangryeol').value='%s'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});" % bad)
+    err_h = ctx.eval("document.getElementById('err-hangryeol').textContent")
+    check(len(err_h) > 0, 'hangryeol error shown for %s: %s' % (bad, err_h))
+ctx.eval("document.getElementById('hangryeol').value='';")
+
+# EN mode: date/time become text inputs, error text English, no Korean UI in results header
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+check(ctx.eval("document.getElementById('birth').type") == 'text', 'EN birth input is text (no native calendar)')
+check(ctx.eval("document.getElementById('birth').value") == '1990-05-17', 'birth value preserved across language toggle')
+ctx.eval("document.getElementById('hangryeol').value='재승'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+err_h_en = ctx.eval("document.getElementById('err-hangryeol').textContent")
+check(len(err_h_en) > 0 and not any('가' <= ch <= '힣' for ch in err_h_en), 'hangryeol error English in EN mode: ' + err_h_en)
+ctx.eval("document.getElementById('hangryeol').value=''; document.getElementById('lang-toggle').listeners.click();")
 
 print('\n%s' % ('ALL PASSED' if not fails else 'FAILED: %d' % len(fails)))
 sys.exit(1 if fails else 0)

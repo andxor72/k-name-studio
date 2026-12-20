@@ -5,7 +5,7 @@
   var E = window.KNameEngine;
   if (!E) { return; }
 
-  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null };
+  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' } };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -19,6 +19,13 @@
   var I18N = {
     ko: {
       'doc.title': 'K-Name Studio — 한국 이름 추천 무료 라이브 데모 · k-name-skill',
+      'doc.desc': '사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격 — k-name-skill의 4기둥 엔진으로 한국인과 외국인의 한국 이름을 브라우저에서 무료로 추천합니다.',
+      'a11y.skip': '본문으로 건너뛰기',
+      'a11y.nav': '메뉴',
+      'a11y.mode': '모드 선택',
+      'a11y.lang': '언어 전환',
+      'a11y.lang.ko': '한국어',
+      'banner.main': '· 개인·연구 무료 / 상업 사이트·SaaS·API 계약 문의:',
       'banner.sub': 'k-name-skill 오픈소스 공개 준비 중',
       'brand.tag': '한국 이름 스튜디오 · 무료 라이브 데모',
       'nav.how': '엔진 구조',
@@ -32,6 +39,13 @@
       'tab.global.desc': '성씨와 이름을 함께 추천',
       'form.surname': '성씨 (필수)',
       'form.surname.ph': '김 (또는 Kim)',
+      'form.hangryeol': '돌림자 (선택)',
+      'form.hangryeol.ph': '예: 재 · 在 · 재(在)',
+      'form.hangryeol.hint': '항렬자 1글자. 한글(재), 한자(在), 또는 재(在) — 나머지 글자를 사주·음령오행·수리로 조합합니다.',
+      'form.hangryeol_pos': '돌림자 위치',
+      'form.hangryeol_pos.first': '첫째 글자 (재○)',
+      'form.hangryeol_pos.second': '둘째 글자 (○현)',
+      'form.hangryeol_pos.any': '무관 (둘 다 탐색)',
       'form.given': '이름 (영문) (필수)',
       'form.given.ph': '예: Sophia',
       'form.gsurname': '원래 성 (선택)',
@@ -58,6 +72,7 @@
       'form.script.native': '순우리말만',
       'form.avoid': '피할 음절 (선택)',
       'form.avoid.ph': '예: 서, 연',
+      'form.avoid.hint': '한글 음절을 쉼표로 구분해 입력하세요.',
       'form.advanced': '고급 설정 — 음령오행 표 · 연음 · 획수 기준',
       'form.dialect': '음령오행 표',
       'form.dialect.mainstream': '다수설 (ㅇㅎ=土)',
@@ -149,6 +164,15 @@
       'comp.suri': '수리 4격',
       'comp.meaning': '뜻·톤',
       'comp.fluency': '발음 용이',
+      'res.hangryeol.line': "돌림자: '{syllable}' {position} 고정",
+      'res.hangryeol.line_any': "돌림자: '{syllable}' 첫째·둘째 글자 모두 탐색",
+      'res.hangryeol.pos.first': '첫째 글자',
+      'res.hangryeol.pos.second': '둘째 글자',
+      'res.hangryeol.hanja': '한자 {hanja}',
+      'res.hangryeol.candidates': '한자 후보 {list}',
+      'res.hangryeol.native_fallback': '순우리말 대체',
+      'res.hangryeol.badge.first': '첫째 글자',
+      'res.hangryeol.badge.second': '둘째 글자',
       'res.save_card': '이름 카드 저장',
       'res.copy_share': '공유 문구 복사',
       'res.copied': '복사됐어요',
@@ -161,11 +185,25 @@
       'err.BAD_BIRTH': '생년월일을 다시 확인해 주세요. (양력 1900~2100년)',
       'err.BAD_GIVEN': '영문 이름을 입력해 주세요. (예: Sophia)',
       'err.EMPTY_POOL': '조건을 모두 적용하면 남는 이름이 없습니다. 성별·이름 종류·피할 음절을 줄여 보세요.',
+      'err.BAD_TIME_FORMAT': '출생 시각은 HH:MM 형식(00:00~23:59)으로 입력해 주세요.',
+      'err.BAD_HANGRYEOL': '돌림자를 확인해 주세요. 한글(재), 한자(在), 또는 재(在) 형식의 한 글자만 입력할 수 있습니다.',
+      'err.hangryeol.format': '돌림자는 한글(재), 한자(在), 또는 재(在) 형식으로 한 글자만 입력해 주세요.',
+      'err.hangryeol.no_hanja': '해당 돌림자로 쓸 수 있는 인명용 한자가 없습니다. 다른 글자를 입력해 보세요.',
+      'err.hangryeol.empty': '돌림자 조건으로 만들 수 있는 이름이 없습니다. 위치를 무관으로 바꾸거나 다른 조건을 줄여 보세요.',
+      'err.hangryeol.mismatch': '돌림자 한글 음과 한자가 맞지 않습니다. 재(在)처럼 음에 맞는 한자로 입력해 주세요.',
+      'err.hangryeol.ambiguous': '음이 여러 개인 한자입니다. 재(在)처럼 한글과 한자를 함께 입력해 주세요.',
       'err.GENERIC': '계산 중 문제가 생겼습니다. 입력값을 확인해 주세요.'
     },
     en: {
       'doc.title': 'K-Name Studio — Free Korean name generator demo · k-name-skill',
-      'banner.sub': 'k-name-skill open-source release in preparation · free for personal & research use; commercial licensing: cgking72@gmail.com',
+      'doc.desc': 'Birth-date five elements, Korean sound-element harmony, English phonetic echo, given-name Hanja and 4-grid numerology — the four-pillar engine of k-name-skill recommends Korean names free in your browser.',
+      'a11y.skip': 'Skip to content',
+      'a11y.nav': 'Menu',
+      'a11y.mode': 'Mode',
+      'a11y.lang': 'Switch language',
+      'a11y.lang.ko': 'KO',
+      'banner.main': '· Free for personal & research use / Commercial website · SaaS · API licensing:',
+      'banner.sub': 'k-name-skill open-source release in preparation',
       'brand.tag': 'Korean Name Studio · free live demo',
       'nav.how': 'How it works',
       'hero.kicker': 'k-name-skill live demo',
@@ -177,7 +215,14 @@
       'tab.global': 'Global · New name',
       'tab.global.desc': 'Surname and given name together',
       'form.surname': 'Surname (required)',
-      'form.surname.ph': '김 (or Kim)',
+      'form.surname.ph': 'e.g. Kim',
+      'form.hangryeol': 'Generational syllable / hangryeol (optional)',
+      'form.hangryeol.ph': 'e.g. Jae / 在 / Jae(在)',
+      'form.hangryeol.hint': 'One generational syllable: Hangul, Hanja, or syllable(Hanja) — the other syllable is composed from the birth elements, sound harmony and numerology.',
+      'form.hangryeol_pos': 'Position',
+      'form.hangryeol_pos.first': 'First syllable',
+      'form.hangryeol_pos.second': 'Second syllable',
+      'form.hangryeol_pos.any': 'Either syllable (both)',
       'form.given': 'Given name (English) (required)',
       'form.given.ph': 'e.g. Sophia',
       'form.gsurname': 'Original surname (optional)',
@@ -185,7 +230,7 @@
       'form.surname_meaning': 'Surname meaning hint (optional)',
       'form.surname_meaning.ph': 'e.g. forest',
       'form.audience_foreign': 'Favor names that are easy for non-Korean speakers to pronounce',
-      'form.birth': 'Birth date (solar / 양력) (required)',
+      'form.birth': 'Birth date (solar calendar) (required)',
       'form.time': 'Birth time (optional)',
       'form.gender': 'Gender',
       'form.gender.any': 'Not specified',
@@ -203,12 +248,13 @@
       'form.script.hanja': 'Hanja names only',
       'form.script.native': 'Pure Korean only',
       'form.avoid': 'Syllables to avoid (optional)',
-      'form.avoid.ph': 'e.g. 서, 연',
+      'form.avoid.ph': 'Syllables to avoid',
+      'form.avoid.hint': 'Type the Hangul syllables themselves, separated by commas.',
       'form.advanced': 'Advanced — sound table · linking · stroke basis',
       'form.dialect': 'Sound-element table',
-      'form.dialect.mainstream': 'Common (ㅇㅎ=土)',
-      'form.dialect.haerye': 'Haeryebon (ㅁㅂㅍ=土)',
-      'form.pronunciation': 'Linking (연음)',
+      'form.dialect.mainstream': 'Common (ng/h = Earth)',
+      'form.dialect.haerye': 'Haeryebon (m/b/p = Earth)',
+      'form.pronunciation': 'Linking (pronunciation)',
       'form.pronunciation.link': 'Applied (default)',
       'form.pronunciation.surface': 'As spelled',
       'form.strokes': 'Numerology stroke basis',
@@ -232,11 +278,11 @@
       'how.title': 'The four-pillar engine',
       'how.sub': 'A direct JavaScript port of the k-name-skill v0.1.0 algorithm. No server, no API key.',
       'how.p1.t': 'Dual mode + 3-step surname engine',
-      'how.p1.d': 'Koreans keep their surname and get given names only. For non-Koreans the surname and given name are chosen together: phonetic echo (Lee→이, Zhang→장) → meaning echo → default surname pool.',
+      'how.p1.d': 'Koreans keep their surname and get given names only. For non-Koreans the surname and given name are chosen together: phonetic echo (Lee to I, Zhang to Jang) → meaning echo → default surname pool.',
       'how.p2.t': 'Saju 4 pillars → deficient element',
       'how.p2.d': 'Year, month, day (and hour) pillars from the solar birth date, with the ipchun and 12 solar-term boundaries and hidden-stem weights. Deficient elements are supplemented and excess ones avoided. A simplified reading — it does not determine a yongsin.',
       'how.p3.t': 'Phonetic echo + sound elements',
-      'how.p3.d': 'Multi-letter units such as sh·ch·th·ph are matched as onsets and echoed into Korean syllables, then checked for sound-element harmony by initial consonant (ㄱㅋ Wood · ㄴㄷㄹㅌ Fire · ㅇㅎ Earth · ㅅㅈㅊ Metal · ㅁㅂㅍ Water). Linking is applied by default.',
+      'how.p3.d': 'Multi-letter units such as sh·ch·th·ph are matched as onsets and echoed into Korean syllables, then checked for sound-element harmony by initial consonant (g/k Wood · n/d/r/t Fire · ng/h Earth · s/j/ch Metal · m/b/p Water). Linking is applied by default.',
       'how.p4.t': 'Inmyeong-yong Hanja + 4-grid numerology',
       'how.p4.d1': 'Syllables are composed from the inmyeong-yong Hanja pool by meaning, element and tone, alongside pure Korean names. Won, Hyeong, I and Jeong grids are scored against the 81-numerology table at low weight.',
       'how.license': 'k-name-skill is free for personal, research and educational use; commercial websites, SaaS and APIs require a prior written agreement. The skill repository is being prepared for open-source release.',
@@ -295,18 +341,34 @@
       'comp.suri': '4-grid numerology',
       'comp.meaning': 'Meaning & tone',
       'comp.fluency': 'Pronunciation ease',
+      'res.hangryeol.line': "Generational syllable (hangryeol): '{syllable}' fixed as the {position}",
+      'res.hangryeol.line_any': "Generational syllable (hangryeol): '{syllable}' in either syllable",
+      'res.hangryeol.pos.first': 'first syllable',
+      'res.hangryeol.pos.second': 'second syllable',
+      'res.hangryeol.hanja': 'Hanja: {hanja}',
+      'res.hangryeol.candidates': 'Hanja candidates: {list}',
+      'res.hangryeol.native_fallback': 'pure Korean fallback',
+      'res.hangryeol.badge.first': 'first syllable',
+      'res.hangryeol.badge.second': 'second syllable',
       'res.save_card': 'Save name card',
       'res.copy_share': 'Copy share text',
       'res.copied': 'Copied',
 
-      'err.NO_SURNAME': 'Please enter a surname. (e.g. 김)',
+      'err.NO_SURNAME': 'Please enter a surname. (e.g. Kim)',
       'err.NO_GIVEN': 'Please enter an English given name. (e.g. Sophia)',
-      'err.BAD_SURNAME': 'Surname must be one Hangul syllable (e.g. 김) or a romanized name from the table (e.g. Kim).',
+      'err.BAD_SURNAME': 'Surname must be one Hangul syllable or a romanized name from the table (e.g. Kim).',
       'err.BAD_HANJA': 'Surname Hanja must be a single character (e.g. 金).',
       'err.BAD_TIME': 'A birth time can be used only together with a birth date.',
-      'err.BAD_BIRTH': 'Please check the birth date. (solar, 1900–2100)',
+      'err.BAD_BIRTH': 'Please enter a real birth date as YYYY-MM-DD (solar calendar, 1900–2100).',
       'err.BAD_GIVEN': 'Please enter an English given name. (e.g. Sophia)',
       'err.EMPTY_POOL': 'No names remain after all filters. Try relaxing gender, name script or avoided syllables.',
+      'err.BAD_TIME_FORMAT': 'Please enter the birth time as HH:MM (00:00–23:59), or leave it blank.',
+      'err.BAD_HANGRYEOL': 'Please check the generational syllable: enter one syllable as Hangul, Hanja, or syllable(Hanja) — for example Jae, 在, or Jae(在).',
+      'err.hangryeol.format': 'Enter one generational syllable as Hangul, Hanja, or syllable(Hanja) — for example Jae, 在, or Jae(在).',
+      'err.hangryeol.no_hanja': 'No usable given-name Hanja was found for that generational syllable. Try a different syllable.',
+      'err.hangryeol.empty': 'No names can be built with that generational syllable. Try the either-syllable position or relax other filters.',
+      'err.hangryeol.mismatch': 'The generational syllable and its Hanja do not match. Enter a Hanja read with that syllable, for example Jae(在).',
+      'err.hangryeol.ambiguous': 'That Hanja has multiple readings. Enter syllable(Hanja) together, for example Jae(在).',
       'err.GENERIC': 'Something went wrong while calculating. Please check the inputs.'
     }
   };
@@ -314,8 +376,7 @@
   function tr(key) {
     var d = I18N[state.lang] || I18N.ko;
     if (d[key] !== undefined) return d[key];
-    if (I18N.ko[key] !== undefined) return I18N.ko[key];
-    return key;
+    return key; // never leak the other language's UI text
   }
   function tf(key, vars) {
     var s = tr(key);
@@ -340,14 +401,72 @@
   function applyStaticI18n() {
     document.documentElement.lang = state.lang;
     document.title = tr('doc.title');
+    var metaDesc = $('meta-description');
+    if (metaDesc) metaDesc.setAttribute('content', tr('doc.desc'));
+    var ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', tr('doc.desc'));
     var nodes = document.querySelectorAll('[data-i18n]');
     for (var i = 0; i < nodes.length; i++) { nodes[i].textContent = tr(nodes[i].getAttribute('data-i18n')); }
     var phs = document.querySelectorAll('[data-i18n-placeholder]');
     for (var j = 0; j < phs.length; j++) { phs[j].setAttribute('placeholder', tr(phs[j].getAttribute('data-i18n-placeholder'))); }
+    var arias = document.querySelectorAll('[data-i18n-aria]');
+    for (var k = 0; k < arias.length; k++) { arias[k].setAttribute('aria-label', tr(arias[k].getAttribute('data-i18n-aria'))); }
+    var titles = document.querySelectorAll('[data-i18n-title]');
+    for (var m = 0; m < titles.length; m++) { titles[m].setAttribute('title', tr(titles[m].getAttribute('data-i18n-title'))); }
+    syncDateTimeInputs();
+    fillDatalists();
     renderHowCounts();
     updateSurnameHint();
-    if (state.errorKey) { $('form-error').textContent = tr(state.errorKey); if (state.errorField && $('err-' + state.errorField)) $('err-' + state.errorField).textContent = tr(state.errorKey); }
+    if (state.errorKey) {
+      var msg = errorText(state.errorCode, state.errorMessage);
+      $('form-error').textContent = msg;
+      if (state.errorField && $('err-' + state.errorField)) $('err-' + state.errorField).textContent = msg;
+    }
     if (state.busy) { $('submit-btn').querySelector('.btn-label').textContent = tr('form.busy'); }
+  }
+
+  /* EN mode: native date/time pickers render in the browser locale, so swap
+     them for plain text inputs (YYYY-MM-DD / HH:MM). Values (including an
+     invalid draft typed in EN) survive toggling in both directions. */
+  function syncDateTimeInputs() {
+    [['birth', 'YYYY-MM-DD', '[0-9]{4}-[0-9]{2}-[0-9]{2}', '10'],
+     ['time', 'HH:MM', '[0-9]{2}:[0-9]{2}', '5']].forEach(function (cfg) {
+      var input = $(cfg[0]);
+      if (!input) return;
+      var current = input.value || state.dtDraft[cfg[0]] || '';
+      if (state.lang === 'en') {
+        input.type = 'text';
+        input.setAttribute('inputmode', 'numeric');
+        input.setAttribute('placeholder', cfg[1]);
+        input.setAttribute('pattern', cfg[2]);
+        input.setAttribute('maxlength', cfg[3]);
+        input.removeAttribute('min'); input.removeAttribute('max');
+      } else {
+        input.type = cfg[0] === 'birth' ? 'date' : 'time';
+        input.removeAttribute('inputmode');
+        input.removeAttribute('placeholder');
+        input.removeAttribute('pattern');
+        input.removeAttribute('maxlength');
+        if (cfg[0] === 'birth') { input.setAttribute('min', '1900-01-01'); input.setAttribute('max', '2100-12-31'); }
+      }
+      if (current && input.value !== current) {
+        input.value = current; // native pickers blank invalid drafts; the draft is restored on the way back
+        if (input.value !== current) state.dtDraft[cfg[0]] = current;
+      }
+      if (input.value) state.dtDraft[cfg[0]] = input.value;
+    });
+  }
+  function validBirth(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+    if (!m) return false;
+    var y = +m[1], mo = +m[2], d = +m[3];
+    if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    var dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+  function validTimeText(v) {
+    var m = /^(\d{2}):(\d{2})$/.exec(v || '');
+    return !!m && +m[1] <= 23 && +m[2] <= 59;
   }
 
   function renderHowCounts() {
@@ -393,18 +512,26 @@
     var el = sn.element || 'earth';
     var won = sn.strokes ? sn.strokes.won : null;
     var parts = [];
-    parts.push('<b>' + esc(sn.hanja) + '</b>');
-    parts.push(esc(sn.romanized.common) + ' (' + esc(sn.romanized.revised) + ')');
+    if (state.lang === 'en') {
+      parts.push(esc(sn.romanized.common) + ' (' + esc(sn.romanized.revised) + ')');
+      if (sn.hanja) parts.push('<b>' + esc(sn.hanja) + '</b>');
+    } else {
+      parts.push('<b>' + esc(sn.hanja) + '</b>');
+      parts.push(esc(sn.romanized.common) + ' (' + esc(sn.romanized.revised) + ')');
+    }
     if (won !== null) parts.push(esc(tf('hint.strokes', { n: won })));
     var mean = state.lang === 'en' ? (sn.meaning_en || []).join(', ') : (sn.meaning_ko || '');
     if (mean) parts.push(esc(tr('hint.meaning')) + ': ' + esc(mean));
-    hint.innerHTML = esc(sn.hangul) + ' ' + parts.join(' · ') +
+    hint.innerHTML = (state.lang === 'en' ? '' : esc(sn.hangul) + ' ') + parts.join(' · ') +
       ' · <span class="el-pill el-' + el + '">' + EL_HANJA[el] + ' ' + (state.lang === 'en' ? EL_EN[el] : EL_KO[el]) + '</span>';
   }
 
   function fillDatalists() {
     var kb = E.getKB();
     $('surname-list').innerHTML = kb.surnames.map(function (s) {
+      if (state.lang === 'en') {
+        return '<option value="' + esc(s.romanized.common) + '">' + esc(s.romanized.common + (s.hanja ? ' · ' + s.hanja : '')) + '</option>';
+      }
       return '<option value="' + esc(s.hangul) + '">' + esc(s.hangul + ' · ' + s.romanized.common) + '</option>';
     }).join('');
     var keys = Object.keys(kb.echo_hints).sort();
@@ -415,18 +542,26 @@
   }
 
   var SAMPLES = {
-    ko: { surname: '김', birth: '1990-05-17', time: '', gender: 'female', vibe: 'kdrama', script: 'any', avoid: '', hanja: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won' },
-    global: { given: 'Sophia', gsurname: 'Rivera', 'surname-meaning': '', 'audience-foreign': false, birth: '1995-03-12', time: '', gender: 'female', vibe: '', script: 'any', avoid: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won', 'roman-style': 'common' }
+    ko: {
+      ko: { surname: '김', hangryeol: '', 'hangryeol-pos': 'first', birth: '1990-05-17', time: '', gender: 'female', vibe: 'kdrama', script: 'any', avoid: '', hanja: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won' },
+      en: { surname: 'Kim', hangryeol: '', 'hangryeol-pos': 'first', birth: '1990-05-17', time: '', gender: 'female', vibe: 'kdrama', script: 'any', avoid: '', hanja: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won' }
+    },
+    global: {
+      ko: { given: 'Sophia', gsurname: 'Rivera', 'surname-meaning': '', 'audience-foreign': false, birth: '1995-03-12', time: '', gender: 'female', vibe: '', script: 'any', avoid: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won', 'roman-style': 'common' },
+      en: { given: 'Sophia', gsurname: 'Rivera', 'surname-meaning': '', 'audience-foreign': false, birth: '1995-03-12', time: '', gender: 'female', vibe: '', script: 'any', avoid: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won', 'roman-style': 'common' }
+    }
   };
 
   function fillSample() {
-    var s = SAMPLES[state.mode];
+    var s = SAMPLES[state.mode][state.lang] || SAMPLES[state.mode].ko;
     Object.keys(s).forEach(function (id) {
       var el = $(id);
       if (!el) return;
       if (el.type === 'checkbox') el.checked = !!s[id];
       else el.value = s[id];
     });
+    state.dtDraft.birth = $('birth').value || '';
+    state.dtDraft.time = $('time').value || '';
     updateSurnameHint();
   }
 
@@ -437,9 +572,11 @@
   }
 
   function collectOpts() {
+    var birthVal = ($('birth').value || '').trim();
+    var timeVal = ($('time').value || '').trim();
     var opts = {
-      birth: $('birth').value || null,
-      time: $('time').value || null,
+      birth: birthVal,
+      time: timeVal || null,
       gender: $('gender').value || null,
       vibe: $('vibe').value || null,
       script: $('script').value || 'any',
@@ -456,6 +593,11 @@
       opts.surname = sn;
       var hj = $('hanja').value.trim();
       if (hj) opts.hanja = hj;
+      var hr = $('hangryeol').value.trim();
+      if (hr) {
+        opts.hangryeol = hr;
+        opts.hangryeol_pos = $('hangryeol-pos').value || 'first';
+      }
     } else {
       var gv = $('given').value.trim();
       if (!gv) throw formError('NO_GIVEN');
@@ -467,36 +609,80 @@
       opts.roman_style = $('roman-style').value || 'common';
       if ($('audience-foreign').checked) opts.audience = 'foreign';
     }
-    if (!opts.birth) throw formError('BAD_BIRTH');
+    if (!validBirth(birthVal)) throw formError('BAD_BIRTH');
+    if (timeVal && !validTimeText(timeVal)) throw formError('BAD_TIME_FORMAT');
     return opts;
   }
 
-  var ERR_FIELD = { NO_SURNAME: 'surname', BAD_SURNAME: 'surname', NO_GIVEN: 'given', BAD_GIVEN: 'given', BAD_BIRTH: 'birth', BAD_TIME: 'time', BAD_HANJA: 'hanja' };
+  var ERR_FIELD = { NO_SURNAME: 'surname', BAD_SURNAME: 'surname', NO_GIVEN: 'given', BAD_GIVEN: 'given', BAD_BIRTH: 'birth', BAD_TIME: 'time', BAD_TIME_FORMAT: 'time', BAD_HANJA: 'hanja', BAD_HANGRYEOL: 'hangryeol' };
+  function hangryeolErrorKey(code, message) {
+    var msg = String(message || '');
+    if (code === 'EMPTY_POOL') return 'err.hangryeol.empty';
+    if (/맞지|mismatch|does not match/i.test(msg)) return 'err.hangryeol.mismatch';
+    if (/여러 개|multiple readings/i.test(msg)) return 'err.hangryeol.ambiguous';
+    if (/한자|hanja/i.test(msg) && /없|후보|not|no |none|missing|unavailable/i.test(msg)) return 'err.hangryeol.no_hanja';
+    if (/형식|format|괄호|paren|두 글자|한 글자|길이|length|single|one syllable|음절|syllable/i.test(msg)) return 'err.hangryeol.format';
+    return 'err.BAD_HANGRYEOL';
+  }
+  /* Localized error text. EN never shows the engine's raw (Korean) message:
+     known codes/patterns map to English strings. KO may append the detail. */
+  function errorText(code, message) {
+    code = code ? String(code) : '';
+    var hrInput = $('hangryeol') ? $('hangryeol').value.trim() : '';
+    var isHangryeol = code === 'BAD_HANGRYEOL' ||
+      /hangryeol|돌림자|항렬/i.test(String(message || '')) ||
+      (code === 'EMPTY_POOL' && state.mode === 'ko' && !!hrInput);
+    if (isHangryeol) {
+      var hkey = hangryeolErrorKey(code, message);
+      var htxt = tr(hkey);
+      if (state.lang !== 'en' && message && String(message) !== code && htxt.indexOf(String(message)) < 0) {
+        htxt += ' (' + String(message) + ')';
+      }
+      return htxt;
+    }
+    var key = (code && I18N.en['err.' + code] && I18N.ko['err.' + code]) ? ('err.' + code) : 'err.GENERIC';
+    return tr(key);
+  }
   function showError(err) {
     var code = err && err.code ? String(err.code) : '';
-    var key = (code && I18N.ko['err.' + code]) ? ('err.' + code) : 'err.GENERIC';
+    var message = err && err.message ? String(err.message) : '';
+    if (!code && /hangryeol|돌림자|항렬/i.test(message)) code = 'BAD_HANGRYEOL';
+    var hrInput = $('hangryeol') ? $('hangryeol').value.trim() : '';
+    var isHangryeol = code === 'BAD_HANGRYEOL' ||
+      /hangryeol|돌림자|항렬/i.test(message) ||
+      (code === 'EMPTY_POOL' && state.mode === 'ko' && !!hrInput);
     clearError();
-    state.errorKey = key;
+    state.errorCode = code;
+    state.errorMessage = message;
+    state.errorKey = isHangryeol ? hangryeolErrorKey(code, message)
+      : ((code && I18N.ko['err.' + code]) ? ('err.' + code) : 'err.GENERIC');
+    var text = errorText(code, message);
     var box = $('form-error');
-    box.textContent = tr(key);
+    box.textContent = text;
     box.hidden = false;
     hideResults();
-    var fid = ERR_FIELD[code];
+    var fid = isHangryeol ? 'hangryeol' : ERR_FIELD[code];
     if (fid && $(fid)) {
       state.errorField = fid;
       var input = $(fid);
       input.setAttribute('aria-invalid', 'true');
       var slot = $('err-' + fid);
-      if (slot) { slot.textContent = tr(key); slot.hidden = false; input.setAttribute('aria-describedby', 'err-' + fid); }
+      if (slot) { slot.textContent = text; slot.hidden = false; input.setAttribute('aria-describedby', 'err-' + fid); }
       if (input.scrollIntoView) { try { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { input.scrollIntoView(); } }
       window.setTimeout(function () { if (input.focus) { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } } }, 350);
     }
   }
+  var HINT_DESCRIBEDBY = { surname: 'surname-hint', hangryeol: 'hangryeol-hint' };
   function clearError() {
-    state.errorKey = null; state.errorField = null;
+    state.errorKey = null; state.errorField = null; state.errorCode = null; state.errorMessage = '';
     var box = $('form-error'); if (box) box.hidden = true;
-    ['surname', 'given', 'birth', 'time', 'hanja'].forEach(function (fid) {
-      var input = $(fid); if (input && input.removeAttribute) input.removeAttribute('aria-invalid');
+    ['surname', 'given', 'birth', 'time', 'hanja', 'hangryeol'].forEach(function (fid) {
+      var input = $(fid);
+      if (input && input.removeAttribute) {
+        input.removeAttribute('aria-invalid');
+        if (HINT_DESCRIBEDBY[fid]) input.setAttribute('aria-describedby', HINT_DESCRIBEDBY[fid]);
+        else input.removeAttribute('aria-describedby');
+      }
       var slot = $('err-' + fid); if (slot) { slot.hidden = true; slot.textContent = ''; }
     });
   }
@@ -553,18 +739,21 @@
 
     var meta;
     if (last.mode === 'ko') {
-      var snTxt = result.surname.hangul + (result.surname.hanja ? ' (' + result.surname.hanja + ')' : '');
+      var snName = lang === 'en' ? (result.surname.romanized || result.surname.hangul) : result.surname.hangul;
+      var snTxt = snName + (result.surname.hanja ? ' (' + result.surname.hanja + ')' : '');
       meta = tf('res.meta.ko', { surname: snTxt });
     } else {
       meta = tf('res.meta.global', { given: result.input.given });
     }
     html.push('<div class="results-head"><h2>' + esc(t('res.candidates.title')) + '</h2><span class="results-meta">' + esc(meta) + ' · ' + esc(t('res.candidates.sub')) + '</span></div>');
+    html.push(renderHangryeol(result));
 
     html.push(renderSaju(result.saju));
     if (last.mode === 'global') html.push(renderSurname(result.surname));
 
     html.push('<div class="cand-list">' + result.candidates.map(renderCandidate).join('') + '</div>');
-    html.push('<p class="disclaimer">' + esc(L(result.disclaimer_ko || result.disclaimer, result.disclaimer_en || result.disclaimer)) + '</p>');
+    var disclaimer = lang === 'en' ? (result.disclaimer_en || '') : (result.disclaimer_ko || result.disclaimer || '');
+    if (disclaimer) html.push('<p class="disclaimer">' + esc(disclaimer) + '</p>');
     box.innerHTML = html.join('');
     box.hidden = false;
 
@@ -572,6 +761,41 @@
       var top = box.getBoundingClientRect().top + window.pageYOffset - 76;
       try { window.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, top); }
     }
+  }
+
+  function normHangryeolPos(v) {
+    if (v === 1 || v === '1' || v === 'first' || v === 'first_syllable' || v === '1st') return 'first';
+    if (v === 2 || v === '2' || v === 'second' || v === 'second_syllable' || v === '2nd') return 'second';
+    if (v === 'any' || v === 'either' || v === 'both') return 'any';
+    return null;
+  }
+  function renderHangryeol(result) {
+    var meta = result.meta || {};
+    var h = meta.hangryeol || result.hangryeol || (result.input && result.input.hangryeol) || null;
+    if (!h || typeof h !== 'object') return '';
+    var syllable = h.syllable || h.input || '';
+    if (!syllable) return '';
+    var pos = normHangryeolPos(h.position) ||
+      normHangryeolPos(meta.hangryeol_position) ||
+      normHangryeolPos(result.hangryeol_position) ||
+      normHangryeolPos(state.last && state.last.opts && state.last.opts.hangryeol_pos) || 'first';
+    var syllableTxt = syllable;
+    if (state.lang === 'en' && E.hangul && E.hangul.prettyRomanized) {
+      var rom = E.hangul.prettyRomanized(syllable);
+      if (rom && rom !== syllable) syllableTxt = syllable + ' (' + rom + ')';
+    }
+    var line = pos === 'any'
+      ? tf('res.hangryeol.line_any', { syllable: syllableTxt })
+      : tf('res.hangryeol.line', { syllable: syllableTxt, position: tr('res.hangryeol.pos.' + pos) });
+    var extras = [];
+    if (h.hanja) extras.push(tf('res.hangryeol.hanja', { hanja: h.hanja }));
+    var cands = (h.hanja_candidates || []).map(function (c) {
+      return typeof c === 'string' ? c : (c && (c.char || c.hanja)) || '';
+    }).filter(Boolean);
+    if (cands.length) extras.push(tf('res.hangryeol.candidates', { list: cands.join(' ') }));
+    if (h.native_fallback) extras.push(tr('res.hangryeol.native_fallback'));
+    if (extras.length) line += ' (' + extras.join(' · ') + ')';
+    return '<p class="hangryeol-line" role="note">' + esc(line) + '</p>';
   }
 
   function renderSaju(saju) {
@@ -601,9 +825,12 @@
     });
     out.push('</div>');
 
-    var termName = lang === 'en' ? (E.saju.JIE_EN[saju.month_term.name] || saju.month_term.name) : saju.month_term.name;
-    var monthName = lang === 'en' ? (E.saju.JIE_MONTH_EN[saju.month_term.month] || saju.month_term.month) : saju.month_term.month;
-    out.push('<p class="term-line"><b>' + esc(t('res.term')) + '</b> · ' + esc(termName) + ' (' + esc(monthName) + ') · ' + esc(saju.month_term.at) + ' KST</p>');
+    var termName = lang === 'en' ? (E.saju.JIE_EN[saju.month_term.name] || '') : saju.month_term.name;
+    var monthName = lang === 'en' ? (E.saju.JIE_MONTH_EN[saju.month_term.month] || '') : saju.month_term.month;
+    var termParts = [];
+    if (termName) termParts.push(esc(termName) + (monthName ? ' (' + esc(monthName) + ')' : ''));
+    if (saju.month_term.at) termParts.push(esc(saju.month_term.at) + ' KST');
+    if (termParts.length) out.push('<p class="term-line"><b>' + esc(t('res.term')) + '</b> · ' + termParts.join(' · ') + '</p>');
 
     out.push('<div class="el-bars" role="list">');
     ELEMENTS.forEach(function (e) {
@@ -624,14 +851,15 @@
     out.push('<span class="chip chip--exc">' + esc(t('res.excess')) + ': ' + esc(excTxt) + '</span>');
     out.push('</div>');
 
-    var strength = lang === 'en' ? (saju.strength_note_en || saju.strength_note) : saju.strength_note;
+    var strength = lang === 'en' ? (saju.strength_note_en || '') : saju.strength_note;
     if (strength) out.push('<p class="saju-strength"><b>' + esc(t('res.strength')) + '</b> · ' + esc(strength) + '</p>');
 
     var notes = (lang === 'en' ? saju.notes_en : saju.notes) || [];
     if (notes.length) {
       out.push('<ul class="notes">' + notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>');
     }
-    out.push('<p class="tiny">' + esc(lang === 'en' ? (saju.note_en || saju.note) : saju.note) + '</p>');
+    var sajuNote = lang === 'en' ? (saju.note_en || '') : saju.note;
+    if (sajuNote) out.push('<p class="tiny">' + esc(sajuNote) + '</p>');
     out.push('</section>');
     return out.join('');
   }
@@ -639,11 +867,11 @@
   function renderSurname(sn) {
     var t = function (k) { return tr(k); };
     var stepLabels = { 'echo': t('res.step.echo'), 'echo-partial': t('res.step.echo-partial'), 'meaning': t('res.step.meaning'), 'default': t('res.step.default') };
-    var reason = state.lang === 'en' ? (sn.reason_en || sn.reason) : sn.reason;
+    var reason = state.lang === 'en' ? (sn.reason_en || '') : sn.reason;
     return '<section class="card surname-card">' +
       '<div class="card-head"><h3>' + esc(t('res.surname.title')) + '</h3><span class="badge badge--seal">' + esc(stepLabels[sn.step] || sn.step) + '</span></div>' +
       '<div class="surname-main"><span class="surname-big">' + esc(sn.hangul) + '</span><span class="surname-hanja">' + esc(sn.hanja) + '</span><span class="surname-rom">' + esc(sn.romanized) + '</span></div>' +
-      '<p class="surname-reason">' + esc(reason) + '</p></section>';
+      (reason ? '<p class="surname-reason">' + esc(reason) + '</p>' : '') + '</section>';
   }
 
 
@@ -676,12 +904,16 @@
   function renderCandidate(c) {
     var t = function (k) { return tr(k); };
     var lang = state.lang;
-    var reasons = (lang === 'en' ? (c.reasons_en || c.reasons) : c.reasons) || [];
-    var warnings = (lang === 'en' ? (c.warnings_en || c.warnings) : c.warnings) || [];
+    var reasons = (lang === 'en' ? (c.reasons_en || []) : c.reasons) || [];
+    var warnings = (lang === 'en' ? (c.warnings_en || []) : c.warnings) || [];
 
     var tags = [];
     tags.push('<span class="tag">' + esc(t('res.gender.' + c.gender)) + '</span>');
     tags.push('<span class="tag">' + esc(t('res.source.' + c.source)) + '</span>');
+    var hrPos = normHangryeolPos(c.hangryeol_position);
+    if (hrPos === 'first' || hrPos === 'second') {
+      tags.push('<span class="tag tag--hangryeol">' + esc(t('res.hangryeol.badge.' + hrPos)) + '</span>');
+    }
     (c.vibes || []).slice(0, 2).forEach(function (v) {
       if (v === 'native') return; // the source tag already says 순우리말 / Pure Korean
       tags.push('<span class="tag">' + esc(t('form.vibe.' + v)) + '</span>');
@@ -744,9 +976,10 @@
     if (c.is_native) {
       var nchip = '';
       if (c.hint_char) {
+        var nativeMeaning = lang === 'en' ? (c.meaning_en || '') : (c.meaning_ko || '');
         nchip = '<p class="sub-head hanja-head">' + esc(t('res.hanja')) + '</p><div class="hanja-row"><span class="hanja-chip native-chip"><span class="hanja-char">' + esc(c.hint_char) + '</span>' +
           '<span class="hanja-meta"><span class="hanja-hun">' + esc(t('res.native.hint')) + '</span>' +
-          '<span class="hanja-sub">' + esc(c.meaning_ko || '') + '</span></span></span></div>';
+          (nativeMeaning ? '<span class="hanja-sub">' + esc(nativeMeaning) + '</span>' : '') + '</span></span></div>';
       }
       out.push(nchip + '<p class="native-note">' + esc(t('res.native.note')) + '</p>');
     } else if (c.hanja_info && c.hanja_info.length) {
@@ -756,8 +989,11 @@
         var reading = (h.reading || []).join(lang === 'en' ? ', ' : '·');
         var line1, line2;
         if (lang === 'en') {
-          line1 = esc(h.meaning_en || h.hun || '');
-          line2 = esc((h.hun || '') + (reading ? ' · ' + reading : ''));
+          var romReading = (h.reading || []).map(function (r) {
+            return (E.hangul && E.hangul.prettyRomanized) ? E.hangul.prettyRomanized(r) : '';
+          }).filter(Boolean).join(', ');
+          line1 = esc(h.meaning_en || '');
+          line2 = esc(romReading);
         } else {
           line1 = esc((h.hun || '') + (reading ? ' ' + reading : ''));
           line2 = esc(h.meaning_en || '');
@@ -838,7 +1074,7 @@
     }
     ctx.font = '600 52px sans-serif'; ctx.fillStyle = '#8b8073';
     ctx.fillText(c.romanized, W / 2, 720);
-    var reasons = (state.lang === 'en' ? (c.reasons_en || c.reasons) : c.reasons) || [];
+    var reasons = (state.lang === 'en' ? (c.reasons_en || []) : c.reasons) || [];
     if (reasons.length) {
       ctx.font = '400 38px sans-serif'; ctx.fillStyle = '#574d43';
       wrapText(ctx, reasons[0], W / 2 - 90, 820, W - 430, 54, 3);
@@ -919,12 +1155,20 @@
       if (btn.getAttribute('data-action') === 'save-card') saveNameCard();
       if (btn.getAttribute('data-action') === 'copy-share') copyShare(btn);
     });
-    ['surname', 'given', 'birth', 'time', 'hanja'].forEach(function (fid) {
+    ['surname', 'given', 'birth', 'time', 'hanja', 'hangryeol'].forEach(function (fid) {
       var input = $(fid);
       if (input) input.addEventListener('input', function () {
+        if (fid === 'birth' || fid === 'time') state.dtDraft[fid] = input.value || '';
         if (input.removeAttribute) input.removeAttribute('aria-invalid');
         var slot = $('err-' + fid); if (slot) slot.hidden = true;
       });
+      if (input && (fid === 'birth' || fid === 'time')) {
+        input.addEventListener('change', function () { state.dtDraft[fid] = input.value || ''; });
+      }
+    });
+    $('hangryeol-pos').addEventListener('change', function () {
+      var slot = $('err-hangryeol'); if (slot) slot.hidden = true;
+      var input = $('hangryeol'); if (input) input.removeAttribute('aria-invalid');
     });
     setMode('ko');
     applyStaticI18n();

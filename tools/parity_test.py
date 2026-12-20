@@ -27,6 +27,7 @@ def py_cli(mode, opts):
         'dialect': '--dialect', 'pronunciation': '--pronunciation', 'strokes_basis': '--strokes',
         'audience': '--audience', 'count': '--count', 'given': '--given',
         'surname_meaning': '--surname-meaning', 'roman_style': '--roman-style',
+        'hangryeol': '--hangryeol', 'hangryeol_pos': '--hangryeol-pos',
     }
     for k, v in opts.items():
         if k == 'lang':
@@ -92,6 +93,13 @@ CASES = [
     ('global', {'given': 'Sophia', 'surname': 'Rivera', 'birth': '1995-03-12', 'gender': 'female', 'count': 5, 'lang': 'en'}),
     ('global', {'given': 'Sian', 'surname': 'Shin', 'script': 'any', 'birth': '1999-09-09', 'time': '00:30', 'count': 5}),
     ('global', {'given': 'Beatrice', 'surname': 'Bea', 'count': 5}),
+    ('ko', {'surname': '김', 'hangryeol': '재', 'hangryeol_pos': 'first', 'birth': '1990-05-17', 'gender': 'male', 'count': 5}),
+    ('ko', {'surname': '김', 'hangryeol': '현', 'hangryeol_pos': 'second', 'birth': '1990-05-17', 'count': 5}),
+    ('ko', {'surname': '김', 'hangryeol': '재(在)', 'hangryeol_pos': 'first', 'birth': '1990-05-17', 'count': 5}),
+    ('ko', {'surname': '김', 'hangryeol': '현', 'hangryeol_pos': 'any', 'count': 20}),
+    ('ko', {'surname': '김', 'script': 'native', 'hangryeol': '하', 'count': 5}),
+    ('ko', {'surname': '김', 'script': 'native', 'hangryeol': '재', 'count': 5}),
+    ('global', {'given': 'Sophia', 'hangryeol': '수', 'hangryeol_pos': 'second', 'count': 3}),
 ]
 
 fails = 0

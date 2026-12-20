@@ -441,3 +441,14 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   .seal-stamp { animation: none; opacity: 1; transform: rotate(-3deg); }
 }
+
+/* ------------------------------------------------------------------ hangryeol */
+
+.hangryeol-line {
+  margin: 0; padding: 10px 14px; border-radius: 10px;
+  background: var(--seal-soft); border: 1px solid #edc6c1;
+  color: var(--seal-dark); font-size: 13.5px; font-weight: 600;
+}
+.tag--hangryeol {
+  background: var(--seal-soft); border-color: #edc6c1; color: var(--seal-dark); font-weight: 700;
+}
