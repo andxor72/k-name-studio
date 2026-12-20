@@ -1448,7 +1448,6 @@
     var jit = function (amt) { return (rnd() - 0.5) * amt * S; };
     var cx = S / 2, cy = S / 2;
     var outerR = shape === 'circle' ? 0.445 * S : (shape === 'octagon' ? 0.478 * S : 0.440 * S);
-    var innerR = shape === 'circle' ? 0.386 * S : (shape === 'octagon' ? 0.416 * S : 0.382 * S);
 
     function pathShape(rad) {
       if (shape === 'circle') { ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.closePath(); }
@@ -1469,10 +1468,9 @@
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.strokeStyle = SEAL_INK; ctx.fillStyle = SEAL_INK;
 
-    // 1. 이중 테두리 + 안쪽 선 (살짝 어긋난 두 번 찍기)
+    // 1. 겉의 굵은 테두리만 (살짝 어긋난 두 번 찍기 — 안쪽 얇은 테두리 선 없음)
     strokeShape(outerR, 0.048 * S, 0.96, jit(0.012), jit(0.012));
     strokeShape(outerR * 0.994, 0.030 * S, 0.40, jit(0.020), jit(0.020));
-    strokeShape(innerR, 0.014 * S, 0.92, 0, 0);
 
     // 2. 글자 (2×2 또는 세로 배열, double-strike)
     function fontSpec(size) { return font.weight + ' ' + size + 'px "' + font.css + '", ' + STAMP_FONT_STACK; }

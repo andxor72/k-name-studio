@@ -36,13 +36,13 @@ var modeBlocks = [mkEl('blk-ko'), mkEl('blk-global')];
 modeBlocks[0].attrs['data-mode-only'] = 'ko'; modeBlocks[1].attrs['data-mode-only'] = 'global';
 function mkCanvasCtx(){
   return {
-    _texts: [], _textPos: [], _fillRects: 0, _cleared: 0, _strokes: 0,
+    _texts: [], _textPos: [], _fillRects: 0, _cleared: 0, _strokes: 0, _strokeLog: [],
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
     globalAlpha: 1, globalCompositeOperation: 'source-over',
     save: function(){}, restore: function(){}, translate: function(){}, rotate: function(){},
     beginPath: function(){}, closePath: function(){}, rect: function(){}, roundRect: function(){},
     moveTo: function(){}, lineTo: function(){}, arcTo: function(){},
-    fill: function(){}, stroke: function(){ this._strokes++; }, strokeRect: function(){}, arc: function(){},
+    fill: function(){}, stroke: function(){ this._strokes++; this._strokeLog.push({ lw: this.lineWidth, alpha: this.globalAlpha, gco: this.globalCompositeOperation }); }, strokeRect: function(){}, arc: function(){},
     fillRect: function(){ this._fillRects++; }, clearRect: function(){ this._cleared++; },
     fillText: function(t, x, y){ this._texts.push(String(t)); this._textPos.push({t: String(t), x: x, y: y}); },
     measureText: function(t){ return { width: String(t).length * 20 }; }
@@ -119,8 +119,8 @@ def check(cond, label):
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
 with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
     index_html = f.read()
-check(index_html.count('?v=0.1.10') >= 4 and '?v=0.1.9' not in index_html and '?v=0.1.8' not in index_html,
-      'index.html: asset version query bumped to v=0.1.10')
+check(index_html.count('?v=0.1.11') >= 4 and '?v=0.1.10' not in index_html and '?v=0.1.9' not in index_html,
+      'index.html: asset version query bumped to v=0.1.11')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
@@ -492,7 +492,8 @@ st = json.loads(ctx.eval(
     "JSON.stringify(window.__knameLastStamp ? {w: window.__knameLastStamp.width, h: window.__knameLastStamp.height,"
     " texts: window.__knameLastStamp._ctx._texts, textPos: window.__knameLastStamp._ctx._textPos,"
     " fillRects: window.__knameLastStamp._ctx._fillRects,"
-    " cleared: window.__knameLastStamp._ctx._cleared, strokes: window.__knameLastStamp._ctx._strokes} : null)"))
+    " cleared: window.__knameLastStamp._ctx._cleared, strokes: window.__knameLastStamp._ctx._strokes,"
+    " strokeLog: window.__knameLastStamp._ctx._strokeLog} : null)"))
 check(bool(st) and st['w'] == 520 and st['h'] == 520, 'stamp PNG: 520x520 canvas')
 check(st['fillRects'] == 0 and st['cleared'] == 0 and st['strokes'] > 0,
       'stamp PNG: transparent background (no fill/clear) with ink strokes: %r'
@@ -519,6 +520,24 @@ if len(seal_mains) == 4:
 dl = json.loads(ctx.eval("JSON.stringify(globalThis.__downloads.slice(-1)[0] || null)"))
 check(bool(dl) and dl['download'].startswith('k-name-stamp-') and dl['download'].endswith('-hanja.png'),
       'stamp PNG: download triggered with .png filename: %r' % (dl,))
+
+# Border: thick outer border only — no thin inner border line (square, circle, octagon)
+bs = [s for s in st['strokeLog'] if s.get('gco') == 'source-over']
+check(len(bs) >= 1 and all(s['lw'] >= 0.03 * 520 - 0.01 for s in bs),
+      'stamp border (square): no thin inner border stroke: %r' % bs)
+check(any(abs(s['lw'] - 0.048 * 520) < 0.01 for s in bs),
+      'stamp border (square): thick outer border (0.048*S) drawn: %r' % bs)
+for shp in ('circle', 'octagon'):
+    click_stamp('shape', shp)
+    click_action('save-stamp')
+    log_sh = json.loads(ctx.eval(
+        "JSON.stringify(window.__knameLastStamp ? window.__knameLastStamp._ctx._strokeLog : [])"))
+    bsh = [s for s in log_sh if s.get('gco') == 'source-over']
+    check(stamp_preview()['shape'] == shp and len(bsh) >= 1
+          and all(s['lw'] >= 0.03 * 520 - 0.01 for s in bsh)
+          and any(abs(s['lw'] - 0.048 * 520) < 0.01 for s in bsh),
+          'stamp border (%s): outer thick border only, no inner thin line: %r' % (shp, bsh))
+click_stamp('shape', 'square')
 
 click_stamp('text', 'hangul')
 pv_hg = stamp_preview()
