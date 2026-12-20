@@ -5,7 +5,9 @@
   var E = window.KNameEngine;
   if (!E) { return; }
 
-  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' } };
+  var PAGE_SIZE = 5;
+  var MAX_CANDIDATES = 20; // engine clampCount() caps count at 20
+  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' }, shownCount: PAGE_SIZE, selectedRank: 1 };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -195,6 +197,11 @@
       'res.save_card': '이름 카드 저장',
       'res.copy_share': '공유 문구 복사',
       'res.copied': '복사됐어요',
+      'res.select_name': '이 이름 선택',
+      'res.selected': '선택됨',
+      'res.show_more': '이름 더 보기 (+5개)',
+      'res.shown_count': '{shown} / {total}개 표시 중',
+      'res.more_done': '모든 후보를 다 봤어요',
 
       'err.NO_SURNAME': '성씨를 입력해 주세요. (예: 김)',
       'err.NO_GIVEN': '영문 이름을 입력해 주세요. (예: Sophia)',
@@ -391,6 +398,11 @@
       'res.save_card': 'Save name card',
       'res.copy_share': 'Copy share text',
       'res.copied': 'Copied',
+      'res.select_name': 'Select this name',
+      'res.selected': 'Selected',
+      'res.show_more': 'Show more names (+5)',
+      'res.shown_count': '{shown} of {total} shown',
+      'res.more_done': 'All candidates are shown',
 
       'err.NO_SURNAME': 'Please enter a surname. (e.g. Kim)',
       'err.NO_GIVEN': 'Please enter an English given name. (e.g. Sophia)',
@@ -813,7 +825,7 @@
       dialect: $('dialect').value || 'mainstream',
       pronunciation: $('pronunciation').value || 'link',
       strokes_basis: $('strokes').value || 'won',
-      count: 5,
+      count: MAX_CANDIDATES,
       lang: state.lang
     };
     if (state.mode === 'ko') {
@@ -923,6 +935,30 @@
     r.hidden = true;
     r.innerHTML = '';
     state.last = null;
+    state.shownCount = PAGE_SIZE;
+    state.selectedRank = 1;
+  }
+
+  function showMore() {
+    if (!state.last) return;
+    var total = (state.last.result.candidates || []).length;
+    if (state.shownCount >= total) return;
+    state.shownCount = Math.min(total, state.shownCount + PAGE_SIZE);
+    renderResults(false);
+  }
+
+  function selectCandidate(rank) {
+    if (!state.last) return;
+    rank = parseInt(rank, 10);
+    if (!(rank > 0) || rank === state.selectedRank) return;
+    var cands = state.last.result.candidates || [];
+    for (var i = 0; i < cands.length; i++) {
+      if (cands[i].rank === rank) {
+        state.selectedRank = rank;
+        renderResults(false);
+        return;
+      }
+    }
   }
 
   function setBusy(b) {
@@ -948,6 +984,8 @@
         var mode = state.mode;
         var result = mode === 'ko' ? E.ko(opts) : E.global(opts);
         state.last = { mode: mode, opts: opts, result: result };
+        state.shownCount = PAGE_SIZE;
+        state.selectedRank = 1;
         renderResults(true);
       } catch (err) {
         showError(err);
@@ -984,7 +1022,24 @@
     if (last.mode === 'global') html.push(renderSurname(result.surname));
     else if (result.surname && !result.surname.hanja) html.push(renderKoSurname(result.surname));
 
-    html.push('<div class="cand-list">' + result.candidates.map(renderCandidate).join('') + '</div>');
+    var allCands = result.candidates || [];
+    if (!allCands.length) { box.hidden = true; box.innerHTML = ''; return; }
+    // Keep the selected candidate valid (fallback to rank 1) and keep the
+    // visible page within the fetched candidate list.
+    var hasSelected = false;
+    for (var ci = 0; ci < allCands.length; ci++) { if (allCands[ci].rank === state.selectedRank) { hasSelected = true; break; } }
+    if (!hasSelected) state.selectedRank = allCands[0].rank;
+    if (state.shownCount < PAGE_SIZE) state.shownCount = PAGE_SIZE;
+    var shownCands = allCands.slice(0, Math.min(state.shownCount, allCands.length));
+
+    html.push('<div class="cand-list">' + shownCands.map(renderCandidate).join('') + '</div>');
+    if (allCands.length > shownCands.length) {
+      html.push('<div class="more-wrap">' +
+        '<button type="button" class="btn-more" data-action="show-more">' + esc(t('res.show_more')) + '</button>' +
+        '<p class="more-count">' + esc(tf('res.shown_count', { shown: shownCands.length, total: allCands.length })) + '</p></div>');
+    } else if (allCands.length > PAGE_SIZE) {
+      html.push('<p class="more-done" role="status">' + esc(t('res.more_done')) + '</p>');
+    }
     var disclaimer = lang === 'en' ? (result.disclaimer_en || '') : (result.disclaimer_ko || result.disclaimer || '');
     if (disclaimer) html.push('<p class="disclaimer">' + esc(disclaimer) + '</p>');
     box.innerHTML = html.join('');
@@ -1190,8 +1245,9 @@
       hanjaHtml += '<span class="name-hanja">' + esc(c.full_hanja) + '</span>';
     }
 
+    var selected = (c.rank === state.selectedRank);
     var out = [];
-    out.push('<article class="card cand' + (c.rank === 1 ? ' cand--top' : '') + '">');
+    out.push('<article class="card cand' + (selected ? ' is-selected' : '') + '" data-rank="' + esc(c.rank) + '">');
     out.push('<div class="cand-top">');
     out.push('<span class="rank-seal" role="img" aria-label="' + esc(tf('res.rank.aria', { n: c.rank })) + '">' + esc(c.rank) + '</span>');
     out.push('<div class="cand-name">');
@@ -1201,13 +1257,17 @@
     out.push('</div>');
     out.push('<div class="cand-score"><span class="score-num">' + esc(c.score) + '</span><span class="score-max">/ ' + esc(c.score_max || 100) + '</span>' +
       '<span class="score-track"><span class="score-fill" style="width:' + Math.max(0, Math.min(100, Number(c.score) || 0)) + '%"></span></span></div>');
-    if (c.rank === 1) out.push(sealSvg(c));
+    if (selected) out.push(sealSvg(c));
     out.push('</div>');
-    if (c.rank === 1) {
-      out.push('<div class="share-actions">' +
+    out.push('<div class="share-actions">');
+    if (selected) {
+      out.push('<span class="selected-badge" role="status">' + esc(t('res.selected')) + '</span>' +
         '<button type="button" class="btn-share" data-action="save-card">' + esc(t('res.save_card')) + '</button>' +
-        '<button type="button" class="btn-share btn-share--ghost" data-action="copy-share">' + esc(t('res.copy_share')) + '</button></div>');
+        '<button type="button" class="btn-share btn-share--ghost" data-action="copy-share">' + esc(t('res.copy_share')) + '</button>');
+    } else {
+      out.push('<button type="button" class="btn-share btn-share--ghost btn-select" data-action="select-cand" data-rank="' + esc(c.rank) + '">' + esc(t('res.select_name')) + '</button>');
     }
+    out.push('</div>');
 
     out.push('<div class="cand-body">');
     out.push('<div class="bd-wrap"><p class="sub-head">' + esc(t('res.breakdown')) + '</p><div class="bd-list">');
@@ -1287,15 +1347,20 @@
   /* ------------------------------------------------------------------ name card / share */
 
   var SITE_URL = 'https://andxor72.github.io/k-name-studio/';
-  function topCandidate() {
-    return (state.last && state.last.result.candidates && state.last.result.candidates[0]) || null;
+  function selectedCandidate() {
+    var cands = (state.last && state.last.result && state.last.result.candidates) || [];
+    for (var i = 0; i < cands.length; i++) {
+      if (cands[i].rank === state.selectedRank) return cands[i];
+    }
+    return cands[0] || null;
   }
   function shareText(c) {
     var hanja = (!c.is_native && c.full_hanja) ? c.full_hanja : '';
+    var score = fmtScore(c.score) + ' / ' + (c.score_max || 100);
     if (state.lang === 'en') {
-      return 'My Korean name is ' + c.romanized + ' (' + c.full_hangul + (hanja ? ' ' + hanja : '') + '). Just my name + birthday, and it shows the math. #KoreanName #KName';
+      return 'My Korean name is ' + c.romanized + ' (' + c.full_hangul + (hanja ? ' ' + hanja : '') + ') — ' + score + '. Just my name + birthday, and it shows the math. #KoreanName #KName';
     }
-    return '내 한국 이름은 ' + c.full_hangul + (hanja ? '(' + hanja + ')' : '') + '. 이름과 생일만 넣으면 계산해서 지어 줍니다. #한국이름 #이름짓기 #KName';
+    return '내 한국 이름은 ' + c.full_hangul + (hanja ? '(' + hanja + ')' : '') + ' — ' + score + '. 이름과 생일만 넣으면 계산해서 지어 줍니다. #한국이름 #이름짓기 #KName';
   }
   function drawSealCanvas(ctx, c, cx, cy, w, h) {
     var chars = sealChars(c);
@@ -1344,10 +1409,12 @@
     }
     ctx.font = '600 52px sans-serif'; ctx.fillStyle = '#8b8073';
     ctx.fillText(c.romanized, W / 2, 720);
+    ctx.font = '700 46px serif'; ctx.fillStyle = '#97271f';
+    ctx.fillText(fmtScore(c.score) + ' / ' + (c.score_max || 100), W / 2, 790);
     var reasons = (state.lang === 'en' ? (c.reasons_en || []) : c.reasons) || [];
     if (reasons.length) {
-      ctx.font = '400 38px sans-serif'; ctx.fillStyle = '#574d43';
-      wrapText(ctx, reasons[0], W / 2 - 90, 820, W - 430, 54, 3);
+      ctx.font = '400 36px sans-serif'; ctx.fillStyle = '#574d43';
+      wrapText(ctx, reasons[0], W / 2 - 90, 848, W - 430, 50, 3);
     }
     drawSealCanvas(ctx, c, W - 220, H - 285, 170, 212);
     ctx.font = '500 34px sans-serif'; ctx.fillStyle = '#8b8073';
@@ -1364,7 +1431,7 @@
     lines.slice(0, maxLines).forEach(function (l, i) { ctx.fillText(l, cx, y + i * lh); });
   }
   function saveNameCard() {
-    var c = topCandidate(); if (!c) return;
+    var c = selectedCandidate(); if (!c) return;
     var canvas = makeNameCard(c);
     window.__knameLastCard = canvas;
     if (canvas.toBlob) {
@@ -1378,7 +1445,7 @@
     }
   }
   function copyShare(btn) {
-    var c = topCandidate(); if (!c) return;
+    var c = selectedCandidate(); if (!c) return;
     var text = shareText(c);
     function done() {
       if (!btn) return;
@@ -1420,10 +1487,19 @@
     $('sample-btn').addEventListener('click', function () { fillSample(); submitForm(); });
     $('surname').addEventListener('input', updateSurnameHint);
     $('results').addEventListener('click', function (e) {
-      var btn = e.target.closest ? e.target.closest('[data-action]') : null;
-      if (!btn) return;
-      if (btn.getAttribute('data-action') === 'save-card') saveNameCard();
-      if (btn.getAttribute('data-action') === 'copy-share') copyShare(btn);
+      var target = e && e.target;
+      var btn = target && target.closest ? target.closest('[data-action]') : null;
+      if (btn) {
+        var action = btn.getAttribute('data-action');
+        if (action === 'save-card') saveNameCard();
+        else if (action === 'copy-share') copyShare(btn);
+        else if (action === 'select-cand') selectCandidate(btn.getAttribute('data-rank'));
+        else if (action === 'show-more') showMore();
+        return;
+      }
+      // Clicking anywhere else on a candidate card selects that name too.
+      var card = target && target.closest ? target.closest('.cand[data-rank]') : null;
+      if (card) selectCandidate(card.getAttribute('data-rank'));
     });
     ['surname', 'given', 'birth', 'time', 'hanja', 'hangryeol'].forEach(function (fid) {
       var input = $(fid);

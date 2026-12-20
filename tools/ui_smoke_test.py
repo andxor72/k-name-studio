@@ -4,7 +4,9 @@
 Runs the real engine + UI code against a tiny fake DOM, submits the ko and global
 examples, toggles the language, and checks the rendered HTML and error paths.
 """
+import json
 import os
+import re
 import sys
 import quickjs
 
@@ -32,6 +34,16 @@ var tabs = [mkEl('tab-ko'), mkEl('tab-global')];
 tabs[0].attrs['data-mode'] = 'ko'; tabs[1].attrs['data-mode'] = 'global';
 var modeBlocks = [mkEl('blk-ko'), mkEl('blk-global')];
 modeBlocks[0].attrs['data-mode-only'] = 'ko'; modeBlocks[1].attrs['data-mode-only'] = 'global';
+function mkCanvasCtx(){
+  return {
+    _texts: [], fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
+    save: function(){}, restore: function(){}, translate: function(){}, rotate: function(){},
+    beginPath: function(){}, closePath: function(){}, rect: function(){}, roundRect: function(){},
+    fill: function(){}, stroke: function(){}, fillRect: function(){}, strokeRect: function(){}, arc: function(){},
+    fillText: function(t, x, y){ this._texts.push(String(t)); },
+    measureText: function(t){ return { width: String(t).length * 20 }; }
+  };
+}
 var document = {
   readyState: 'complete', documentElement: {}, title: '',
   getElementById: getEl,
@@ -41,7 +53,25 @@ var document = {
     if (sel === '[data-mode-only]') return modeBlocks;
     return [];
   },
+  createElement: function(tag){
+    if (tag === 'canvas') {
+      var c = mkEl('canvas');
+      c.getContext = function(){ if (!c._ctx) c._ctx = mkCanvasCtx(); return c._ctx; };
+      return c;
+    }
+    return mkEl('el-' + tag);
+  },
   addEventListener: function(){}
+};
+globalThis.__copiedText = '';
+globalThis.navigator = {
+  clipboard: {
+    writeText: function(text){
+      globalThis.__copiedText = String(text);
+      var p = { then: function(cb){ if (cb) cb(); return p; }, catch: function(){ return p; } };
+      return p;
+    }
+  }
 };
 globalThis.document = document;
 globalThis.setTimeout = function(fn){ fn(); };
@@ -185,6 +215,175 @@ ctx.eval("document.getElementById('hangryeol').value='재승'; document.getEleme
 err_h_en = ctx.eval("document.getElementById('err-hangryeol').textContent")
 check(len(err_h_en) > 0 and not any('가' <= ch <= '힣' for ch in err_h_en), 'hangryeol error English in EN mode: ' + err_h_en)
 ctx.eval("document.getElementById('hangryeol').value=''; document.getElementById('lang-toggle').listeners.click();")
+
+# --- every candidate selectable + show more names (+5) ---
+
+
+def results_html():
+    return ctx.eval("document.getElementById('results').innerHTML")
+
+
+def card_count():
+    return ctx.eval("(document.getElementById('results').innerHTML.match(/<article class=\"card cand/g) || []).length")
+
+
+def cards():
+    return results_html().split('<article class="card cand')[1:]
+
+
+def click_action(action, rank=None):
+    extra = ", 'data-rank': '%s'" % rank if rank is not None else ''
+    ctx.eval(
+        "document.getElementById('results').listeners.click({target:{closest:function(sel){"
+        " if (sel !== '[data-action]') return null;"
+        " var a = {'data-action': '%s'%s};"
+        " return {getAttribute:function(k){ return a[k] !== undefined ? a[k] : null; }};"
+        "}}});" % (action, extra)
+    )
+
+
+def click_card(rank):
+    ctx.eval(
+        "document.getElementById('results').listeners.click({target:{closest:function(sel){"
+        " if (sel === '.cand[data-rank]') return {getAttribute:function(k){ return k === 'data-rank' ? '%s' : null; }};"
+        " return null;"
+        "}}});" % rank
+    )
+
+
+def has_hangul(s):
+    return any('가' <= ch <= '힣' for ch in s)
+
+
+def card_name(part):
+    def grab(pat):
+        m = re.search(pat, part)
+        return m.group(1) if m else ''
+    return (grab(r'class="name-hangul">([^<]+)<'), grab(r'class="name-hanja">([^<]+)<'),
+            grab(r'class="score-num">([^<]+)<'), grab(r'class="name-rom">([^<]+)<'))
+
+
+ctx.eval("document.querySelectorAll('.mode-tab')[0].listeners.click();"
+         "document.getElementById('surname').value='김';"
+         "document.getElementById('birth').value='1990-05-17';"
+         "document.getElementById('time').value='';"
+         "document.getElementById('gender').value='female';"
+         "document.getElementById('vibe').value='';"
+         "document.getElementById('script').value='any';"
+         "document.getElementById('avoid').value='';"
+         "document.getElementById('hanja').value='';"
+         "document.getElementById('hangryeol').value='';"
+         "document.getElementById('hangryeol-pos').value='first';"
+         "document.getElementById('dialect').value='mainstream';"
+         "document.getElementById('pronunciation').value='link';"
+         "document.getElementById('strokes').value='won';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+
+cs0 = cards()
+check(card_count() == 5, 'select/more: initial 5 candidates shown (got %d)' % card_count())
+check('이름 더 보기 (+5개)' in results_html(), 'select/more: show-more button rendered in ko')
+check('5 / 20개 표시 중' in results_html(), 'select/more: shown count text 5 / 20')
+check('is-selected' in cs0[0] and 'class="seal-stamp"' in cs0[0] and '선택됨' in cs0[0]
+      and '이름 카드 저장' in cs0[0] and '공유 문구 복사' in cs0[0] and '이 이름 선택' not in cs0[0],
+      'select/more: rank 1 selected by default (seal + save/share + badge)')
+check('is-selected' not in cs0[1] and 'seal-stamp' not in cs0[1] and '이 이름 선택' in cs0[1]
+      and '이름 카드 저장' not in cs0[1] and 'data-rank="2"' in cs0[1],
+      'select/more: rank 2 unselected with a select button only')
+
+# Show more: 5 -> 10
+click_action('show-more')
+check(card_count() == 10, 'show-more: click expands 5 -> 10 (got %d)' % card_count())
+check('이름 더 보기 (+5개)' in results_html() and '10 / 20개 표시 중' in results_html(),
+      'show-more: button stays and count text updates to 10 / 20')
+
+# Select rank 2 via its [이 이름 선택] button
+click_action('select-cand', rank=2)
+cs1 = cards()
+n1 = card_name(cs1[0])
+n2 = card_name(cs1[1])
+check(card_count() == 10, 'select: choosing rank 2 keeps 10 shown')
+check('is-selected' in cs1[1] and 'class="seal-stamp"' in cs1[1] and '선택됨' in cs1[1]
+      and '이름 카드 저장' in cs1[1] and '공유 문구 복사' in cs1[1] and '이 이름 선택' not in cs1[1],
+      'select: rank 2 becomes selected with seal + save/share')
+check('is-selected' not in cs1[0] and 'seal-stamp' not in cs1[0] and '이 이름 선택' in cs1[0]
+      and '이름 카드 저장' not in cs1[0],
+      'select: rank 1 loses selection and shows select button')
+check(results_html().count('class="seal-stamp"') == 1, 'select: exactly one seal stamp moved to rank 2')
+seal_part = cs1[1][cs1[1].find('<svg class="seal-stamp"'):cs1[1].find('</svg>') + 6]
+check(n2[1] and all(ch in seal_part for ch in n2[1]), 'select: seal stamps rank 2 hanja %s' % n2[1])
+
+# Save name card uses the selected (rank 2) candidate
+click_action('save-card')
+card_texts = json.loads(ctx.eval(
+    "JSON.stringify(window.__knameLastCard && window.__knameLastCard._ctx ? window.__knameLastCard._ctx._texts : [])"))
+joined_card = ' '.join(card_texts)
+check(n2[0] in card_texts, 'select: saved card draws rank 2 hangul %s' % n2[0])
+check(' '.join(list(n2[1])) in card_texts, 'select: saved card draws rank 2 hanja %s' % n2[1])
+check(n2[2] + ' / 100' in card_texts, 'select: saved card draws rank 2 score %s' % n2[2])
+rsn = re.search(r'class="reason-list"><li>([^<]+)</li>', cs1[1])
+rsn0 = rsn.group(1) if rsn else ''
+check(bool(rsn0) and rsn0.split()[0] in joined_card, 'select: saved card draws rank 2 reason %r' % rsn0[:24])
+check(n1[0] not in card_texts, 'select: saved card is not stuck on rank 1 %s' % n1[0])
+
+# Copy share text uses the selected (rank 2) candidate
+click_action('copy-share')
+shared = ctx.eval('globalThis.__copiedText')
+check(n2[0] in shared and n2[1] in shared and (n2[2] + ' / 100') in shared,
+      'select: share text carries rank 2 name/hanja/score: ' + shared)
+check(n1[0] not in shared, 'select: share text is not stuck on rank 1 %s' % n1[0])
+
+# Clicking the card body (not a button) selects that card too
+click_card(3)
+cs2 = cards()
+n3 = card_name(cs2[2])
+check('is-selected' in cs2[2] and 'class="seal-stamp"' in cs2[2] and '이름 카드 저장' in cs2[2],
+      'select: clicking rank 3 card selects it (%s)' % n3[0])
+check('is-selected' not in cs2[1] and 'seal-stamp' not in cs2[1] and '이 이름 선택' in cs2[1],
+      'select: rank 2 reverts to select button')
+
+# Show more keeps the current selection and ends with the all-seen note
+click_action('show-more')
+check(card_count() == 15, 'show-more: 10 -> 15 (got %d)' % card_count())
+check('is-selected' in cards()[2], 'show-more: rank 3 selection kept after expanding to 15')
+click_action('show-more')
+res_end = results_html()
+check(card_count() == 20, 'show-more: 15 -> 20 (got %d)' % card_count())
+check('이름 더 보기' not in res_end and '모든 후보를 다 봤어요' in res_end,
+      'show-more: button hidden with all-candidates note at 20')
+check('is-selected' in cards()[2], 'show-more: selection kept after exhausting candidates')
+
+# EN mode: new controls translated with no Hangul leak
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+res_en = results_html()
+check(ctx.eval('document.documentElement.lang') == 'en', 'select/more EN: html lang switches to en')
+check('Selected' in res_en and '선택됨' not in res_en, 'select/more EN: Selected label translated')
+check('Select this name' in res_en and '이 이름 선택' not in res_en, 'select/more EN: select button translated')
+check('All candidates are shown' in res_en and '모든 후보를 다 봤어요' not in res_en,
+      'select/more EN: all-seen note translated')
+check('is-selected' in cards()[2], 'select/more EN: selection preserved across language toggle')
+more_done = re.search(r'class="more-done"[^>]*>([^<]+)<', res_en)
+check(more_done is not None and not has_hangul(more_done.group(1)),
+      'select/more EN: more-done note has no Hangul: ' + (more_done.group(1) if more_done else ''))
+
+# Fresh EN results: 5 shown, show-more button label has no Hangul
+ctx.eval("document.getElementById('sample-btn').listeners.click();")
+res_en2 = results_html()
+cs_en = cards()
+check(card_count() == 5, 'select/more EN: fresh EN results show 5 (got %d)' % card_count())
+check('Show more names (+5)' in res_en2 and '5 of 20 shown' in res_en2,
+      'select/more EN: show-more button + count text translated')
+for pat, label in [(r'data-action="select-cand"[^>]*>([^<]+)<', 'select button'),
+                   (r'data-action="show-more"[^>]*>([^<]+)<', 'show-more button'),
+                   (r'class="selected-badge"[^>]*>([^<]+)<', 'selected badge'),
+                   (r'class="more-count"[^>]*>([^<]+)<', 'shown count')]:
+    vals = re.findall(pat, res_en2)
+    check(len(vals) > 0 and all(not has_hangul(v) for v in vals),
+          'select/more EN: %s has no Hangul: %r' % (label, vals[:3]))
+check('이름 카드 저장' not in res_en2 and '공유 문구 복사' not in res_en2 and '선택됨' not in res_en2
+      and '이 이름 선택' not in res_en2 and '이름 더 보기' not in res_en2 and '표시 중' not in res_en2,
+      'select/more EN: no Korean new-control labels in EN results')
+check('is-selected' in cs_en[0] and 'seal-stamp' not in cs_en[1], 'select/more EN: rank 1 selected by default')
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
 
 print('\n%s' % ('ALL PASSED' if not fails else 'FAILED: %d' % len(fails)))
 sys.exit(1 if fails else 0)
