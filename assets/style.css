@@ -174,6 +174,20 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
 .check-label input { width: 17px; height: 17px; accent-color: var(--seal); }
 .hint { margin: 0; min-height: 1.2em; font-size: 12.5px; color: var(--muted); }
 .hint b { color: var(--ink-2); font-weight: 600; }
+.field select:disabled { background: var(--paper-3); color: var(--muted); cursor: not-allowed; }
+
+/* hangryeol Hangul + Hanja picker */
+.hr-readings { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.hr-readings[hidden] { display: none; }
+.hr-readings-label { font-size: 12.5px; font-weight: 600; color: var(--seal-dark); }
+.hr-chip {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 30px; padding: 0 11px;
+  border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink);
+  font: inherit; font-family: var(--font-serif); font-size: 14.5px; font-weight: 700; cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.hr-chip:hover { border-color: var(--seal); background: var(--seal-soft); color: var(--seal-dark); }
+.hr-chip:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 
 .advanced { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 14px; }
 .advanced summary {

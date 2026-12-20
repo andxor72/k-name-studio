@@ -41,7 +41,17 @@
       'form.surname.ph': '김 (또는 Kim)',
       'form.hangryeol': '돌림자 (선택)',
       'form.hangryeol.ph': '예: 재 · 在 · 재(在)',
-      'form.hangryeol.hint': '항렬자 1글자. 한글(재), 한자(在), 또는 재(在) — 나머지 글자를 사주·음령오행·수리로 조합합니다.',
+      'form.hangryeol.hint': '항렬자 1음절. 한글(재)을 넣으면 옆에서 인명용 한자를 고를 수 있고, 한자(在)나 재(在) 직접 입력도 됩니다.',
+      'form.hangryeol_readings': '돌림자 음 선택',
+      'form.hangryeol_hanja': '돌림자 한자',
+      'form.hangryeol_hanja.auto': '한자 자동 (전체 후보)',
+      'form.hangryeol_hanja.hint': '돌림자 한글을 입력하면 고를 수 있는 인명용 한자가 여기에 표시됩니다.',
+      'hr.hanja.hint.syll': "'{syllable}' 인명용 한자 {n}자 — 자동이면 엔진이 사주·수리로 고르고, 하나를 고르면 그 한자로 고정합니다.",
+      'hr.hanja.hint.empty': "'{syllable}' 음으로 쓸 수 있는 인명용 한자가 없습니다. 다른 글자를 입력해 보세요.",
+      'hr.hanja.hint.selected': '선택한 한자: {label} — 이 한자로 돌림자를 고정합니다.',
+      'hr.hanja.hint.multi': "'{hanja}'은(는) 음이 여러 개입니다. 아래에서 돌림자로 쓸 음을 고르세요.",
+      'hr.readings.prompt': "'{hanja}' 음 고르기:",
+      'hr.reading.aria': '{syllable}({hanja}) 음으로 선택',
       'form.hangryeol_pos': '돌림자 위치',
       'form.hangryeol_pos.first': '첫째 글자 (재○)',
       'form.hangryeol_pos.second': '둘째 글자 (○현)',
@@ -227,7 +237,17 @@
       'form.surname.ph': 'e.g. Kim',
       'form.hangryeol': 'Generational syllable / hangryeol (optional)',
       'form.hangryeol.ph': 'e.g. Jae / 在 / Jae(在)',
-      'form.hangryeol.hint': 'One generational syllable: Hangul, Hanja, or syllable(Hanja) — the other syllable is composed from the birth elements, sound harmony and numerology.',
+      'form.hangryeol.hint': 'One generational syllable. Type the Hangul syllable (or enter Hanja like 在 or Jae(在) directly) and pick the naming Hanja beside it — the other syllable is composed from the birth elements, sound harmony and numerology.',
+      'form.hangryeol_readings': 'Choose the hangryeol reading',
+      'form.hangryeol_hanja': 'Generational Hanja',
+      'form.hangryeol_hanja.auto': 'Automatic (all Hanja)',
+      'form.hangryeol_hanja.hint': 'Type the generational syllable to see the available naming Hanja here.',
+      'hr.hanja.hint.syll': "{n} naming Hanja for '{syllable}' — Automatic lets the engine pick the best Hanja from birth elements and numerology; picking one fixes it.",
+      'hr.hanja.hint.empty': "No naming Hanja is read '{syllable}'. Try another syllable.",
+      'hr.hanja.hint.selected': 'Selected: {label} — the generational Hanja is fixed to this character.',
+      'hr.hanja.hint.multi': "'{hanja}' has multiple readings. Choose the hangryeol syllable below.",
+      'hr.readings.prompt': "Choose the reading of {hanja}:",
+      'hr.reading.aria': 'Choose the reading {syllable} for {hanja}',
       'form.hangryeol_pos': 'Position',
       'form.hangryeol_pos.first': 'First syllable',
       'form.hangryeol_pos.second': 'Second syllable',
@@ -435,6 +455,7 @@
     fillDatalists();
     renderHowCounts();
     updateSurnameHint();
+    updateHangryeolPicker();
     if (state.errorKey) {
       var msg = errorText(state.errorCode, state.errorMessage);
       $('form-error').textContent = msg;
@@ -547,6 +568,192 @@
       ' · <span class="el-pill el-' + el + '">' + EL_HANJA[el] + ' ' + (state.lang === 'en' ? EL_EN[el] : EL_KO[el]) + '</span>';
   }
 
+  /* ------------------------------------------------------------------ hangryeol Hangul + Hanja picker */
+
+  var HANGUL_SYL_RE = /^[\uAC00-\uD7A3]$/;
+
+  // Parse what the user typed in #hangryeol without throwing:
+  //   ''            -> { kind: 'empty' }
+  //   '재'          -> { kind: 'syllable', syllable }
+  //   '在'          -> { kind: 'hanja', hanja, reads: [...] }
+  //   '재(在)'/'在(재)' -> { kind: 'pair', syllable, hanja }
+  //   anything else -> { kind: 'other' }
+  function parseHangryeolInput(raw) {
+    var s = String(raw == null ? '' : raw).replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')');
+    if (!s) return { kind: 'empty' };
+    var chars = Array.from(s);
+    function readsOf(ch) { return E.getReadsByHanja ? E.getReadsByHanja(ch) : []; }
+    if (chars.length === 1) {
+      var ch = chars[0];
+      if (HANGUL_SYL_RE.test(ch)) return { kind: 'syllable', syllable: ch };
+      var lk = null;
+      try { lk = E.hanjaLookup(ch); } catch (e) { lk = null; }
+      if (lk && lk.in_pool) return { kind: 'hanja', hanja: ch, reads: readsOf(ch) };
+      return { kind: 'other' };
+    }
+    if (chars.length === 4 && chars[1] === '(' && chars[3] === ')') {
+      var a = chars[0], b = chars[2];
+      if (HANGUL_SYL_RE.test(a) && !HANGUL_SYL_RE.test(b)) return { kind: 'pair', syllable: a, hanja: b, reads: readsOf(b) };
+      if (!HANGUL_SYL_RE.test(a) && HANGUL_SYL_RE.test(b)) return { kind: 'pair', syllable: b, hanja: a, reads: readsOf(a) };
+    }
+    return { kind: 'other' };
+  }
+
+  function hangryeolSyllableDisplay(syllable) {
+    if (state.lang === 'en' && E.hangul && E.hangul.prettyRomanized) {
+      var r = E.hangul.prettyRomanized(syllable);
+      if (r && r !== syllable) return r;
+    }
+    return syllable;
+  }
+
+  function shortEn(text, max) {
+    var s = String(text || '').split(';')[0].split(',')[0].trim();
+    if (max && s.length > max) s = s.slice(0, max).replace(/\s+\S*$/, '') + '…';
+    return s;
+  }
+
+  // One <option> label for a Hanja: KO `在 · 있을 재 (土·6획)`, EN `在 · Jae — be at (Earth · 6 strokes)`.
+  function hanjaOptionLabel(info, syllable) {
+    var st = info.strokes || {};
+    var won = st.won != null ? st.won : st.fil;
+    if (state.lang === 'en') {
+      var parts = [];
+      if (info.element) parts.push(EL_EN[info.element]);
+      if (won != null) parts.push(won + ' strokes');
+      var mean = shortEn(info.meaning_en, 30);
+      return info.char + ' · ' + hangryeolSyllableDisplay(syllable) + (mean ? ' — ' + mean : '') +
+        (parts.length ? ' (' + parts.join(' · ') + ')' : '');
+    }
+    var meta = [];
+    if (info.element) meta.push(EL_HANJA[info.element]);
+    if (won != null) meta.push(won + '획');
+    return info.char + ' · ' + (info.hun || '') + ' ' + syllable + (meta.length ? ' (' + meta.join('·') + ')' : '');
+  }
+
+  function setHangryeolHanjaOptions(syllable, selected) {
+    var sel = $('hangryeol-hanja');
+    if (!sel) return;
+    var html = ['<option value="">' + esc(tr('form.hangryeol_hanja.auto')) + '</option>'];
+    var list = syllable && E.getHanjaBySyllable ? E.getHanjaBySyllable(syllable) : [];
+    list.forEach(function (info) {
+      html.push('<option value="' + esc(info.char) + '">' + esc(hanjaOptionLabel(info, syllable)) + '</option>');
+    });
+    sel.innerHTML = html.join('');
+    sel.value = selected || '';
+    if (sel.value !== (selected || '')) sel.value = ''; // selected Hanja not in this syllable's pool -> automatic
+    sel.disabled = !syllable;
+  }
+
+  // Keeps #hangryeol-hanja, the reading chips and the hint in step with the
+  // text in #hangryeol. Called on input, picker changes and language switches.
+  function updateHangryeolPicker() {
+    var inp = $('hangryeol');
+    var sel = $('hangryeol-hanja');
+    if (!inp || !sel) return;
+    var hint = $('hangryeol-hanja-hint');
+    var chips = $('hangryeol-readings');
+    var p = parseHangryeolInput(inp.value);
+    var syllable = '';
+    var selected = '';
+    var multi = null;
+
+    if (p.kind === 'syllable') {
+      syllable = p.syllable;
+    } else if (p.kind === 'pair') {
+      syllable = p.syllable;
+      selected = p.hanja;
+    } else if (p.kind === 'hanja') {
+      if (p.reads.length === 1) {
+        syllable = p.reads[0];
+        selected = p.hanja;
+      } else if (p.reads.length > 1) {
+        multi = p;
+      }
+    }
+
+    setHangryeolHanjaOptions(syllable, selected);
+
+    if (chips) {
+      if (multi) {
+        var chtml = ['<span class="hr-readings-label">' + esc(tf('hr.readings.prompt', { hanja: multi.hanja })) + '</span>'];
+        multi.reads.forEach(function (r) {
+          var label = state.lang === 'en' ? hangryeolSyllableDisplay(r) : r;
+          chtml.push('<button type="button" class="hr-chip" data-reading="' + esc(r) + '" aria-label="' +
+            esc(tf('hr.reading.aria', { syllable: r, hanja: multi.hanja })) + '">' + esc(label) + '</button>');
+        });
+        chips.innerHTML = chtml.join('');
+        chips.hidden = false;
+      } else {
+        chips.innerHTML = '';
+        chips.hidden = true;
+      }
+    }
+
+    if (hint) {
+      var list = syllable && E.getHanjaBySyllable ? E.getHanjaBySyllable(syllable) : [];
+      var sylTxt = syllable ? hangryeolSyllableDisplay(syllable) : '';
+      if (p.kind === 'empty' || p.kind === 'other') {
+        hint.textContent = tr('form.hangryeol_hanja.hint');
+      } else if (multi) {
+        hint.textContent = tf('hr.hanja.hint.multi', { hanja: multi.hanja });
+      } else if (!list.length) {
+        hint.textContent = tf('hr.hanja.hint.empty', { syllable: sylTxt });
+      } else if (selected) {
+        var info = null;
+        for (var i = 0; i < list.length; i++) { if (list[i].char === selected) { info = list[i]; break; } }
+        hint.textContent = info
+          ? tf('hr.hanja.hint.selected', { label: hanjaOptionLabel(info, syllable) })
+          : tf('hr.hanja.hint.syll', { syllable: sylTxt, n: list.length });
+      } else {
+        hint.textContent = tf('hr.hanja.hint.syll', { syllable: sylTxt, n: list.length });
+      }
+    }
+  }
+
+  function clearHangryeolError() {
+    var inp = $('hangryeol');
+    if (inp && inp.removeAttribute) inp.removeAttribute('aria-invalid');
+    var slot = $('err-hangryeol');
+    if (slot) slot.hidden = true;
+  }
+
+  // User picked a Hanja (or Automatic) in #hangryeol-hanja -> rewrite #hangryeol
+  // as 재(在) (or back to the bare syllable 재 for Automatic).
+  function onHangryeolHanjaChange() {
+    var inp = $('hangryeol');
+    var sel = $('hangryeol-hanja');
+    if (!inp || !sel) return;
+    var p = parseHangryeolInput(inp.value);
+    var hanja = sel.value || '';
+    if (!hanja) {
+      if (p.kind === 'pair') inp.value = p.syllable;
+      else if (p.kind === 'hanja' && p.reads.length === 1) inp.value = p.reads[0];
+    } else {
+      var syl = '';
+      if (p.kind === 'pair' || p.kind === 'syllable') syl = p.syllable;
+      else if (p.kind === 'hanja' && p.reads.length === 1) syl = p.reads[0];
+      if (syl) inp.value = syl + '(' + hanja + ')';
+    }
+    clearHangryeolError();
+    updateHangryeolPicker();
+  }
+
+  // Reading chip for a multi-reading Hanja typed bare (e.g. 樂) -> 악(樂).
+  function onHangryeolReadingPick(e) {
+    var btn = e && e.target && e.target.closest ? e.target.closest('[data-reading]') : null;
+    if (!btn) return;
+    var reading = btn.getAttribute('data-reading');
+    var inp = $('hangryeol');
+    if (!inp || !reading) return;
+    var p = parseHangryeolInput(inp.value);
+    if (p.kind === 'hanja' && p.reads.indexOf(reading) >= 0) {
+      inp.value = reading + '(' + p.hanja + ')';
+      clearHangryeolError();
+      updateHangryeolPicker();
+    }
+  }
+
   function fillDatalists() {
     var kb = E.getKB();
     $('surname-list').innerHTML = kb.surnames.map(function (s) {
@@ -584,6 +791,7 @@
     state.dtDraft.birth = $('birth').value || '';
     state.dtDraft.time = $('time').value || '';
     updateSurnameHint();
+    updateHangryeolPicker();
   }
 
   function formError(code) {
@@ -616,6 +824,9 @@
       if (hj) opts.hanja = hj;
       var hr = $('hangryeol').value.trim();
       if (hr) {
+        // A Hanja picked in #hangryeol-hanja is passed as 재(在); Automatic passes 재.
+        var hrSel = $('hangryeol-hanja');
+        if (hrSel && hrSel.value && HANGUL_SYL_RE.test(hr)) hr = hr + '(' + hrSel.value + ')';
         opts.hangryeol = hr;
         opts.hangryeol_pos = $('hangryeol-pos').value || 'first';
       }
@@ -1220,11 +1431,16 @@
         if (fid === 'birth' || fid === 'time') state.dtDraft[fid] = input.value || '';
         if (input.removeAttribute) input.removeAttribute('aria-invalid');
         var slot = $('err-' + fid); if (slot) slot.hidden = true;
+        if (fid === 'hangryeol') updateHangryeolPicker();
       });
       if (input && (fid === 'birth' || fid === 'time')) {
         input.addEventListener('change', function () { state.dtDraft[fid] = input.value || ''; });
       }
     });
+    var hrHanja = $('hangryeol-hanja');
+    if (hrHanja) hrHanja.addEventListener('change', onHangryeolHanjaChange);
+    var hrReadings = $('hangryeol-readings');
+    if (hrReadings) hrReadings.addEventListener('click', onHangryeolReadingPick);
     $('hangryeol-pos').addEventListener('change', function () {
       var slot = $('err-hangryeol'); if (slot) slot.hidden = true;
       var input = $('hangryeol'); if (input) input.removeAttribute('aria-invalid');

@@ -16,7 +16,7 @@
 <meta name="twitter:description" content="Add your name and birthday, get a Korean name — with the reasoning shown. Free live demo.">
 <meta name="twitter:image" content="https://andxor72.github.io/k-name-studio/assets/og-card.png">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="assets/style.css?v=0.1.5">
+<link rel="stylesheet" href="assets/style.css?v=0.1.6">
 </head>
 <body>
 <a class="skip-link" href="#main" data-i18n="a11y.skip">본문으로 건너뛰기</a>
@@ -83,8 +83,16 @@
         <div class="field" data-mode-only="ko">
           <label for="hangryeol" data-i18n="form.hangryeol">돌림자 (선택)</label>
           <input type="text" id="hangryeol" name="hangryeol" inputmode="text" maxlength="4" placeholder="예: 재 · 在 · 재(在)" data-i18n-placeholder="form.hangryeol.ph" aria-describedby="hangryeol-hint">
-          <p id="hangryeol-hint" class="hint" data-i18n="form.hangryeol.hint">항렬자 1글자. 한글(재), 한자(在), 또는 재(在) — 나머지 글자를 사주·음령오행·수리로 조합합니다.</p>
+          <p id="hangryeol-hint" class="hint" data-i18n="form.hangryeol.hint">항렬자 1음절. 한글(재)을 넣으면 옆에서 인명용 한자를 고를 수 있고, 한자(在)나 재(在) 직접 입력도 됩니다.</p>
+          <div id="hangryeol-readings" class="hr-readings" role="group" aria-label="돌림자 음 선택" data-i18n-aria="form.hangryeol_readings" hidden></div>
           <p id="err-hangryeol" class="field-error" role="alert" hidden></p>
+        </div>
+        <div class="field" data-mode-only="ko">
+          <label for="hangryeol-hanja" data-i18n="form.hangryeol_hanja">돌림자 한자</label>
+          <select id="hangryeol-hanja" name="hangryeol-hanja" aria-describedby="hangryeol-hanja-hint" disabled>
+            <option value="">한자 자동 (전체 후보)</option>
+          </select>
+          <p id="hangryeol-hanja-hint" class="hint" data-i18n="form.hangryeol_hanja.hint">돌림자 한글을 입력하면 고를 수 있는 인명용 한자가 여기에 표시됩니다.</p>
         </div>
         <div class="field" data-mode-only="ko">
           <label for="hangryeol-pos" data-i18n="form.hangryeol_pos">돌림자 위치</label>
@@ -270,7 +278,7 @@
 </noscript>
 
 <script src="assets/data.js?v=0.1.5"></script>
-<script src="assets/engine.js?v=0.1.5"></script>
-<script src="assets/app.js?v=0.1.5"></script>
+<script src="assets/engine.js?v=0.1.6"></script>
+<script src="assets/app.js?v=0.1.6"></script>
 </body>
 </html>

@@ -933,6 +933,38 @@
     return out;
   }
 
+  // Read-only lookup helpers for the UI pickers. They never touch scoring or
+  // ranking; they expose the same syl_hanja / hanja tables the engine uses.
+  // getHanjaBySyllable('재') -> [{ char, hun, reading, meaning_en, strokes, element, tags }, ...]
+  function getHanjaBySyllable(syllable) {
+    var kb = getKB();
+    var syl = Array.from(String(syllable == null ? '' : syllable).trim())[0] || '';
+    if (!syl || !isSyllable(syl)) return [];
+    var chars = kb.syl_hanja.get(syl) || [];
+    return chars.map(function (ch) {
+      var h = kb.hanja[ch] || {};
+      var st = h.strokes || {};
+      return {
+        char: ch,
+        hun: h.hun || '',
+        reading: (h.reading || []).slice(),
+        meaning_en: h.meaning_en || '',
+        strokes: { fil: st.fil, won: st.won },
+        element: h.element || null,
+        tags: (h.tags || []).slice()
+      };
+    });
+  }
+
+  // getReadsByHanja('樂') -> ['락', '낙', '악', '요'] (allowed syllables, 두음 포함).
+  function getReadsByHanja(hanja) {
+    var kb = getKB();
+    var ch = Array.from(String(hanja == null ? '' : hanja).trim())[0] || '';
+    var info = kb.hanja[ch];
+    if (!info) return [];
+    return allowedReadingsOf(info);
+  }
+
   // parseHangryeol(text, kb) -> { input, syllable, hanja } | null (empty input).
   // Accepted: 재 / 在 / 재(在) / 在(재), spaces anywhere. `input` is normalized
   // to 음(한자) when a Hanja is known, otherwise the bare syllable.
@@ -2249,6 +2281,7 @@
     VERSION: VERSION,
     setData: setData, getKB: getKB,
     ko: knameKo, global: knameGlobal, hanjaLookup: hanjaLookup, stats: stats,
+    getHanjaBySyllable: getHanjaBySyllable, getReadsByHanja: getReadsByHanja,
     publicSaju: publicSaju, parseHangryeol: parseHangryeol,
     hangul: hangul, ohaeng: ohaeng, saju: saju, suri: suri, phonetics: phonetics,
     engine: {
