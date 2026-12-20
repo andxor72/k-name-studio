@@ -139,6 +139,15 @@
       'res.step.meaning': '2단계 · 뜻 에코',
       'res.step.default': '3단계 · 기본 성씨 풀',
       'res.surname.kept': '입력한 성씨 그대로',
+      'res.surname.ko.title': '성씨 한자 확인',
+      'res.surname.unconfirmed': '한자 미확정 — 수리 미계산',
+      'res.surname.candidates': '한자 후보',
+      'res.surname.suggested': '후보 1순위 제안 (확정 아님)',
+      'res.surname.alternatives': '다른 후보',
+      'res.echo.phonetic': '음차 에코',
+      'res.echo.cognate': '동원 에코',
+      'res.echo.partial': '부분 음차 에코',
+      'hint.unconfirmed': '한자 미확정',
       'res.meta.ko': '한국인 모드 · 성씨 {surname}',
       'res.meta.global': '외국인 모드 · {given}',
       'res.candidates.title': '추천 이름',
@@ -316,6 +325,15 @@
       'res.step.meaning': 'Step 2 · meaning echo',
       'res.step.default': 'Step 3 · default surname pool',
       'res.surname.kept': 'surname kept as entered',
+      'res.surname.ko.title': 'Surname Hanja',
+      'res.surname.unconfirmed': 'Hanja unconfirmed — numerology not calculated',
+      'res.surname.candidates': 'Hanja candidates',
+      'res.surname.suggested': 'Suggested first candidate (not a confirmation)',
+      'res.surname.alternatives': 'Other candidates',
+      'res.echo.phonetic': 'phonetic echo',
+      'res.echo.cognate': 'cognate echo',
+      'res.echo.partial': 'partial echo',
+      'hint.unconfirmed': 'Hanja unconfirmed',
       'res.meta.ko': 'Korean mode · surname {surname}',
       'res.meta.global': 'Global mode · {given}',
       'res.candidates.title': 'Recommended names',
@@ -510,15 +528,18 @@
     }
     if (!sn) { hint.textContent = tr('hint.custom'); return; }
     var el = sn.element || 'earth';
-    var won = sn.strokes ? sn.strokes.won : null;
+    var ambiguous = (sn.hanja_alt || []).length > 0;
+    var won = (!ambiguous && sn.strokes) ? sn.strokes.won : null;
+    var hanjaTxt = ambiguous ? [sn.hanja].concat(sn.hanja_alt).join('·') : sn.hanja;
     var parts = [];
     if (state.lang === 'en') {
       parts.push(esc(sn.romanized.common) + ' (' + esc(sn.romanized.revised) + ')');
-      if (sn.hanja) parts.push('<b>' + esc(sn.hanja) + '</b>');
+      if (hanjaTxt) parts.push('<b>' + esc(hanjaTxt) + '</b>');
     } else {
-      parts.push('<b>' + esc(sn.hanja) + '</b>');
+      parts.push('<b>' + esc(hanjaTxt) + '</b>');
       parts.push(esc(sn.romanized.common) + ' (' + esc(sn.romanized.revised) + ')');
     }
+    if (ambiguous) parts.push(esc(tr('hint.unconfirmed')));
     if (won !== null) parts.push(esc(tf('hint.strokes', { n: won })));
     var mean = state.lang === 'en' ? (sn.meaning_en || []).join(', ') : (sn.meaning_ko || '');
     if (mean) parts.push(esc(tr('hint.meaning')) + ': ' + esc(mean));
@@ -750,6 +771,7 @@
 
     html.push(renderSaju(result.saju));
     if (last.mode === 'global') html.push(renderSurname(result.surname));
+    else if (result.surname && !result.surname.hanja) html.push(renderKoSurname(result.surname));
 
     html.push('<div class="cand-list">' + result.candidates.map(renderCandidate).join('') + '</div>');
     var disclaimer = lang === 'en' ? (result.disclaimer_en || '') : (result.disclaimer_ko || result.disclaimer || '');
@@ -868,16 +890,49 @@
     var t = function (k) { return tr(k); };
     var stepLabels = { 'echo': t('res.step.echo'), 'echo-partial': t('res.step.echo-partial'), 'meaning': t('res.step.meaning'), 'default': t('res.step.default') };
     var reason = state.lang === 'en' ? (sn.reason_en || '') : sn.reason;
+    var echoLabel = sn.echo_type ? t('res.echo.' + sn.echo_type) : '';
+    var alts = (state.lang === 'en' && sn.alternatives_en && sn.alternatives_en.length)
+      ? sn.alternatives_en : (sn.alternatives || []);
+    var extra = '';
+    if (sn.suggested) {
+      extra += '<p class="surname-suggested">' + esc(t('res.surname.suggested')) +
+        (echoLabel ? ' · ' + esc(echoLabel) : '') + '</p>';
+    }
+    if (alts.length) {
+      extra += '<p class="surname-alt">' + esc(t('res.surname.alternatives')) + ': ' + esc(alts.join(' · ')) + '</p>';
+    }
     return '<section class="card surname-card">' +
       '<div class="card-head"><h3>' + esc(t('res.surname.title')) + '</h3><span class="badge badge--seal">' + esc(stepLabels[sn.step] || sn.step) + '</span></div>' +
       '<div class="surname-main"><span class="surname-big">' + esc(sn.hangul) + '</span><span class="surname-hanja">' + esc(sn.hanja) + '</span><span class="surname-rom">' + esc(sn.romanized) + '</span></div>' +
+      extra +
+      (reason ? '<p class="surname-reason">' + esc(reason) + '</p>' : '') + '</section>';
+  }
+
+  // ko mode with an unconfirmed surname Hanja (ambiguous / unknown): show the
+  // candidates and reason; the '?' in full_hanja marks the empty surname slot.
+  function renderKoSurname(sn) {
+    var t = function (k) { return tr(k); };
+    var reason = state.lang === 'en' ? (sn.reason_en || '') : sn.reason;
+    var cands = sn.hanja_candidates || [];
+    var main = '<span class="surname-big">' + esc(sn.hangul) + '</span>' +
+      '<span class="surname-hanja">' + esc(cands.length ? cands.join('·') : '?') + '</span>' +
+      '<span class="surname-rom">' + esc(sn.romanized) + '</span>';
+    var candLine = cands.length
+      ? '<p class="surname-alt">' + esc(t('res.surname.candidates')) + ': ' + esc(sn.hangul) + ' ' + esc(cands.join('·')) + '</p>'
+      : '';
+    return '<section class="card surname-card">' +
+      '<div class="card-head"><h3>' + esc(t('res.surname.ko.title')) + '</h3><span class="badge badge--seal">' + esc(t('res.surname.unconfirmed')) + '</span></div>' +
+      '<div class="surname-main">' + main + '</div>' + candLine +
       (reason ? '<p class="surname-reason">' + esc(reason) + '</p>' : '') + '</section>';
   }
 
 
   function sealChars(c) {
-    var src = (!c.is_native && c.full_hanja) ? c.full_hanja : c.full_hangul;
-    return String(src || '').split('').filter(function (ch) { return ch.trim(); }).slice(0, 3);
+    // A leading '?' in full_hanja is an unconfirmed-surname placeholder, not
+    // a Hanja character: the seal stamps the given-name Hanja only.
+    var hanja = (!c.is_native && c.full_hanja) ? String(c.full_hanja).replace(/^\?/, '') : '';
+    var src = hanja || c.full_hangul;
+    return String(src || '').split('').filter(function (ch) { return ch.trim() && ch !== '?'; }).slice(0, 3);
   }
   function sealSvg(c, cls) {
     var chars = sealChars(c);
@@ -933,7 +988,7 @@
     out.push('<p class="name-rom">' + esc(c.romanized) + '</p>');
     out.push('<div class="cand-tags">' + tags.join('') + '</div>');
     out.push('</div>');
-    out.push('<div class="cand-score"><span class="score-num">' + esc(c.score) + '</span><span class="score-max">/ 100</span>' +
+    out.push('<div class="cand-score"><span class="score-num">' + esc(c.score) + '</span><span class="score-max">/ ' + esc(c.score_max || 100) + '</span>' +
       '<span class="score-track"><span class="score-fill" style="width:' + Math.max(0, Math.min(100, Number(c.score) || 0)) + '%"></span></span></div>');
     if (c.rank === 1) out.push(sealSvg(c));
     out.push('</div>');
@@ -945,15 +1000,17 @@
 
     out.push('<div class="cand-body">');
     out.push('<div class="bd-wrap"><p class="sub-head">' + esc(t('res.breakdown')) + '</p><div class="bd-list">');
-    var keys = Object.keys(c.breakdown || {});
+    // Bars use the 100-point normalized breakdown; not-applicable components
+    // are absent from breakdown_100, so no bar is drawn for them.
+    var bd = c.breakdown_100 || c.breakdown || {};
+    var bdMax = c.max_100 || c.max || {};
+    var keys = Object.keys(bd);
     if (!keys.length) {
       out.push('<p class="tiny">—</p>');
     } else {
-      var maxSum = keys.reduce(function (a, k) { return a + (Number(c.max[k]) || 0); }, 0);
-      var factor = maxSum > 0 ? 100 / maxSum : 1;
       keys.forEach(function (k) {
-        var val = (Number(c.breakdown[k]) || 0) * factor;
-        var max = (Number(c.max[k]) || 0) * factor;
+        var val = Number(bd[k]) || 0;
+        var max = Number(bdMax[k]) || 0;
         var pct = max > 0 ? Math.max(0, Math.min(100, (val / max) * 100)) : 0;
         out.push('<div class="bd-row"><span class="bd-label" title="' + esc(t('comp.' + k)) + '">' + esc(t('comp.' + k)) + '</span>' +
           '<span class="bd-track"><span class="bd-fill is-' + esc(k) + '" style="width:' + pct + '%"></span></span>' +
@@ -1069,6 +1126,8 @@
     ctx.font = '700 190px serif';
     ctx.fillText(c.full_hangul, W / 2, 470);
     if (!c.is_native && c.full_hanja) {
+      // A leading '?' stays as a visible placeholder for the unconfirmed
+      // surname Hanja on the card text; the seal (drawSealCanvas) omits it.
       ctx.font = '700 92px serif'; ctx.fillStyle = '#574d43';
       ctx.fillText(c.full_hanja.split('').join(' '), W / 2, 620);
     }

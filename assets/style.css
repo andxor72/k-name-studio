@@ -275,6 +275,8 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
 .surname-hanja { font-family: var(--font-serif); font-size: 22px; color: var(--ink-2); }
 .surname-rom { font-size: 15px; font-weight: 600; color: var(--ink-2); letter-spacing: .04em; }
 .surname-reason { margin: 10px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.surname-suggested { margin: 10px 0 0; font-size: 13.5px; font-weight: 700; color: var(--seal-dark); }
+.surname-alt { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2); }
 
 .cand-list { display: flex; flex-direction: column; gap: 16px; }
 .cand-top { display: flex; align-items: flex-start; gap: 14px; }
