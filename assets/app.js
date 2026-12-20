@@ -1039,6 +1039,22 @@
     }
   }
 
+  function syncStampBar(bar, c) {
+    if (!bar || !bar.querySelectorAll) return;
+    var tm = stampTextModeFor(c);
+    var btns = bar.querySelectorAll('.stamp-opt');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var k = b.getAttribute('data-stamp-key');
+      var v = b.getAttribute('data-stamp-value');
+      var on = (k === 'shape' && v === state.stamp.shape) ||
+        (k === 'font' && v === state.stamp.font) ||
+        (k === 'text' && v === tm);
+      b.classList.toggle('is-active', !!on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
   function setStampOption(key, value) {
     if (!value) return;
     if (key === 'shape') {
@@ -1052,14 +1068,25 @@
     } else if (key === 'text') {
       if (value !== 'hangul' && value !== 'hanja') return;
       if (value === 'hanja') {
-        var c = selectedCandidate();
-        if (!c || !hasHanjaStamp(c)) return;
+        var c0 = selectedCandidate();
+        if (!c0 || !hasHanjaStamp(c0)) return;
       }
       state.stamp.text = value;
     } else {
       return;
     }
-    if (state.last) renderResults(false);
+    if (!state.last) return;
+    // Update the bar and the seal canvas in place (keeps focus on the button);
+    // fall back to a full re-render where the DOM cannot be queried (test shim).
+    var box = $('results');
+    var c = selectedCandidate();
+    var bar = box && box.querySelector ? box.querySelector('.cand.is-selected .stamp-bar') : null;
+    if (c && bar && bar.querySelectorAll) {
+      syncStampBar(bar, c);
+      drawSelectedSeal(box);
+      return;
+    }
+    renderResults(false);
   }
 
   function setBusy(b) {
@@ -1314,7 +1341,7 @@
   var STAMP_FONTS = [
     { id: 'serif', css: 'Noto Serif KR', weight: '900', scale: 0.262 },
     { id: 'songmyung', css: 'Song Myung', weight: '400', scale: 0.270 },
-    { id: 'brush', css: 'Nanum Brush Script', weight: '400', scale: 0.350 }
+    { id: 'brush', css: 'Nanum Brush Script', weight: '400', scale: 0.400 }
   ];
   var STAMP_FONT_STACK = '"Noto Serif KR", "Nanum Myeongjo", "Batang", serif';
   var SEAL_INK = '#b8342a';
