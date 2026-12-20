@@ -385,5 +385,71 @@ check('이름 카드 저장' not in res_en2 and '공유 문구 복사' not in re
 check('is-selected' in cs_en[0] and 'seal-stamp' not in cs_en[1], 'select/more EN: rank 1 selected by default')
 ctx.eval("document.getElementById('lang-toggle').listeners.click();")
 
+# --- global mode: Korean surname direct select (issue: 외국인 모드 한국 성씨 선택) ---
+
+ctx.eval("document.querySelectorAll('.mode-tab')[1].listeners.click();")
+gs_html_ko = ctx.eval("document.getElementById('gkorean-surname').innerHTML")
+check('자동 추천 (영문 성·뜻 기준)' in gs_html_ko, 'global surname select: default option (ko)')
+check('김 (金 · Kim)' in gs_html_ko and '박 (朴 · Park)' in gs_html_ko, 'global surname select: options formatted 김 (金 · Kim) (ko)')
+check('정 (鄭/丁 · Jung)' in gs_html_ko, 'global surname select: homophonous surname lists all Hanja (ko)')
+check(ctx.eval("KNameEngine.getSurnames().length") >= 25, 'getSurnames helper returns the surname table')
+check(ctx.eval("KNameEngine.getSurnames()[0].hangul") == '김' and ctx.eval("KNameEngine.getSurnames()[2].hangul") == '박',
+      'getSurnames is in rank order (김, 이, 박 …)')
+ctx.eval("document.getElementById('given').value='Sophia'; document.getElementById('gsurname').value='Rivera';"
+         "document.getElementById('surname-meaning').value=''; document.getElementById('gkorean-surname').value='박';"
+         "document.getElementById('birth').value='1995-03-12'; document.getElementById('gender').value='female';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_ks = results_html()
+check('<span class="surname-big">박</span><span class="surname-hanja">朴</span>' in res_ks,
+      'global korean surname: card shows 박 朴 (priority over gsurname Rivera)')
+check('직접 선택' in res_ks and '후보 1순위 제안' not in res_ks, 'global korean surname: badge 직접 선택, not a suggestion')
+check('사용자가 한국 성씨 박(朴)' in res_ks, 'global korean surname: reason explains the fixed surname')
+ks_cards = cards()
+ks_names = [card_name(c)[0] for c in ks_cards]
+check(card_count() == 5 and all(n.startswith('박') and n[1:].find('박') < 0 for n in ks_names),
+      'global korean surname: all candidates start with 박 and avoid the 박 echo: %r' % ks_names)
+check('음차·음운 에코' in ks_cards[0] and '수리 4격' in ks_cards[0], 'global korean surname: phonetic echo + suri still scored')
+
+# EN mode: option labels and result chrome carry no Hangul; selection persists
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+gs_html_en = ctx.eval("document.getElementById('gkorean-surname').innerHTML")
+gs_text_en = re.sub(r'<[^>]+>', ' ', gs_html_en)
+check('Automatic (from sound / meaning)' in gs_html_en, 'global surname select EN: default option')
+check('Kim (金)' in gs_html_en and 'Park (朴)' in gs_html_en and 'Jung (鄭/丁)' in gs_html_en,
+      'global surname select EN: romanized labels with Hanja')
+check(not has_hangul(gs_text_en), 'global surname select EN: option labels have no Hangul: ' + gs_text_en[:120])
+check(ctx.eval("document.getElementById('gkorean-surname').value") == '박',
+      'global surname select EN: selection survives language toggle')
+res_ks_en = results_html()
+check('Your selection' in res_ks_en and '직접 선택' not in res_ks_en, 'global korean surname EN: badge translated')
+m_ks_reason = re.search(r'<p class="surname-reason">([^<]+)</p>', res_ks_en)
+ks_reason_en = m_ks_reason.group(1) if m_ks_reason else ''
+check('You chose the Korean surname Park (朴) directly' in ks_reason_en and not has_hangul(ks_reason_en),
+      'global korean surname EN: reason_en has no Hangul: ' + ks_reason_en[:80])
+m_ks_alt = re.search(r'<p class="surname-alt">([^<]+)</p>', res_ks_en)
+ks_alt_en = m_ks_alt.group(1) if m_ks_alt else ''
+check(len(ks_alt_en) > 0 and not has_hangul(ks_alt_en), 'global korean surname EN: alternatives have no Hangul: ' + ks_alt_en[:80])
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+
+# Ambiguous Korean surname (정 鄭/丁) stays unconfirmed; Hanja candidates are shown
+ctx.eval("document.getElementById('given').value='Sophia'; document.getElementById('gkorean-surname').value='정';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_amb_ks = results_html()
+check('한자 미확정 — 수리 미계산' in res_amb_ks and '정 鄭·丁' in res_amb_ks,
+      'global korean surname 정: unconfirmed Hanja candidates rendered')
+check('<span class="surname-big">정</span><span class="surname-hanja">鄭·丁</span>' in res_amb_ks,
+      'global korean surname 정: surname card shows 鄭·丁 candidates')
+check(all(card_name(c)[0].startswith('정') for c in cards()), 'global korean surname 정: candidates use 정')
+check('성씨 한자 미확정(정: 鄭·丁)' in res_amb_ks, 'global korean surname 정: suri skip warning rendered')
+
+# Invalid direct surname value is rejected by the engine with a coded error
+check(ctx.eval("(function(){ try { KNameEngine.global({given:'Sophia', korean_surname:'Park'}); return ''; } catch(e){ return e.code; } })()") == 'BAD_KOREAN_SURNAME',
+      'global korean surname: engine rejects non-table surname with BAD_KOREAN_SURNAME')
+
+# Sample reset keeps the dropdown on automatic
+ctx.eval("document.getElementById('sample-btn').listeners.click();")
+check(ctx.eval("document.getElementById('gkorean-surname').value") == '',
+      'global korean surname: sample resets dropdown to automatic')
+
 print('\n%s' % ('ALL PASSED' if not fails else 'FAILED: %d' % len(fails)))
 sys.exit(1 if fails else 0)

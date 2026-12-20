@@ -16,7 +16,7 @@
 <meta name="twitter:description" content="Add your name and birthday, get a Korean name — with the reasoning shown. Free live demo.">
 <meta name="twitter:image" content="https://andxor72.github.io/k-name-studio/assets/og-card.png">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="assets/style.css?v=0.1.7">
+<link rel="stylesheet" href="assets/style.css?v=0.1.8">
 </head>
 <body>
 <a class="skip-link" href="#main" data-i18n="a11y.skip">본문으로 건너뛰기</a>
@@ -117,6 +117,13 @@
         <div class="field" data-mode-only="global">
           <label for="surname-meaning" data-i18n="form.surname_meaning">성의 뜻 힌트 (선택, 영문)</label>
           <input type="text" id="surname-meaning" name="surname-meaning" inputmode="text" maxlength="30" placeholder="예: forest" data-i18n-placeholder="form.surname_meaning.ph">
+        </div>
+        <div class="field field--full" data-mode-only="global">
+          <label for="gkorean-surname" data-i18n="form.korean_surname">한국 성씨 직접 선택 (선택)</label>
+          <select id="gkorean-surname" name="gkorean-surname" aria-describedby="gkorean-surname-hint">
+            <option value="" data-i18n="form.korean_surname.auto">자동 추천 (영문 성·뜻 기준)</option>
+          </select>
+          <p id="gkorean-surname-hint" class="hint" data-i18n="form.korean_surname.hint">성씨를 직접 고르면 원래 성·성의 뜻 힌트보다 우선 적용합니다. 한자가 여럿인 성씨(정·유 등)는 한자를 지정하기 전까지 수리(원형이정)를 계산하지 않습니다.</p>
         </div>
         <div class="field field--full field--check" data-mode-only="global">
           <label class="check-label" for="audience-foreign">
@@ -277,8 +284,8 @@
   <p class="noscript">This demo calculates in JavaScript. Please enable JavaScript in your browser.<br>이 데모는 JavaScript로 계산됩니다. 브라우저에서 JavaScript를 켜 주세요.</p>
 </noscript>
 
-<script src="assets/data.js?v=0.1.7"></script>
-<script src="assets/engine.js?v=0.1.7"></script>
-<script src="assets/app.js?v=0.1.7"></script>
+<script src="assets/data.js?v=0.1.8"></script>
+<script src="assets/engine.js?v=0.1.8"></script>
+<script src="assets/app.js?v=0.1.8"></script>
 </body>
 </html>

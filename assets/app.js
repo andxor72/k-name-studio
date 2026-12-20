@@ -62,6 +62,9 @@
       'form.given.ph': '예: Sophia',
       'form.gsurname': '원래 성 (선택)',
       'form.gsurname.ph': '예: Rivera',
+      'form.korean_surname': '한국 성씨 직접 선택 (선택)',
+      'form.korean_surname.auto': '자동 추천 (영문 성·뜻 기준)',
+      'form.korean_surname.hint': '성씨를 직접 고르면 원래 성·성의 뜻 힌트보다 우선 적용합니다. 한자가 여럿인 성씨(정·유 등)는 한자를 지정하기 전까지 수리(원형이정)를 계산하지 않습니다.',
       'form.surname_meaning': '성의 뜻 힌트 (선택, 영문)',
       'form.surname_meaning.ph': '예: forest',
       'form.audience_foreign': '외국인이 발음하기 쉬운 이름 우대',
@@ -150,6 +153,7 @@
       'res.step.echo-partial': '1단계 · 부분 음차 에코',
       'res.step.meaning': '2단계 · 뜻 에코',
       'res.step.default': '3단계 · 기본 성씨 풀',
+      'res.step.user_selected': '직접 선택',
       'res.surname.kept': '입력한 성씨 그대로',
       'res.surname.ko.title': '성씨 한자 확인',
       'res.surname.unconfirmed': '한자 미확정 — 수리 미계산',
@@ -207,6 +211,7 @@
       'err.NO_GIVEN': '영문 이름을 입력해 주세요. (예: Sophia)',
       'err.BAD_SURNAME': '성씨는 한글 한 글자(예: 김) 또는 표에 있는 로마자(예: Kim)여야 합니다.',
       'err.BAD_HANJA': '성씨 한자는 한 글자만 넣을 수 있습니다(예: 金).',
+      'err.BAD_KOREAN_SURNAME': '지원하는 한국 성씨 목록에서 골라 주세요 (예: 김, 박, 정).',
       'err.BAD_TIME': '출생 시각은 생년월일을 넣었을 때만 쓸 수 있습니다.',
       'err.BAD_BIRTH': '생년월일을 다시 확인해 주세요. (양력 1900~2100년)',
       'err.BAD_GIVEN': '영문 이름을 입력해 주세요. (예: Sophia)',
@@ -263,6 +268,9 @@
       'form.given.ph': 'e.g. Sophia',
       'form.gsurname': 'Original surname (optional)',
       'form.gsurname.ph': 'e.g. Rivera',
+      'form.korean_surname': 'Choose a Korean surname (optional)',
+      'form.korean_surname.auto': 'Automatic (from sound / meaning)',
+      'form.korean_surname.hint': 'Choosing a surname here takes priority over the original surname and meaning hint. Homophonous surnames (e.g. Jung, Yoo) skip 4-grid numerology until a Hanja is specified.',
       'form.surname_meaning': 'Surname meaning hint (optional)',
       'form.surname_meaning.ph': 'e.g. forest',
       'form.audience_foreign': 'Favor names that are easy for non-Korean speakers to pronounce',
@@ -351,6 +359,7 @@
       'res.step.echo-partial': 'Step 1 · partial phonetic echo',
       'res.step.meaning': 'Step 2 · meaning echo',
       'res.step.default': 'Step 3 · default surname pool',
+      'res.step.user_selected': 'Your selection',
       'res.surname.kept': 'surname kept as entered',
       'res.surname.ko.title': 'Surname Hanja',
       'res.surname.unconfirmed': 'Hanja unconfirmed — numerology not calculated',
@@ -408,6 +417,7 @@
       'err.NO_GIVEN': 'Please enter an English given name. (e.g. Sophia)',
       'err.BAD_SURNAME': 'Surname must be one Hangul syllable or a romanized name from the table (e.g. Kim).',
       'err.BAD_HANJA': 'Surname Hanja must be a single character (e.g. 金).',
+      'err.BAD_KOREAN_SURNAME': 'Please choose a Korean surname from the list (e.g. Kim, Park, Jung).',
       'err.BAD_TIME': 'A birth time can be used only together with a birth date.',
       'err.BAD_BIRTH': 'Please enter a real birth date as YYYY-MM-DD (solar calendar, 1900–2100).',
       'err.BAD_GIVEN': 'Please enter an English given name. (e.g. Sophia)',
@@ -779,6 +789,31 @@
       var label = k.charAt(0).toUpperCase() + k.slice(1);
       return '<option value="' + esc(label) + '"></option>';
     }).join('');
+    fillKoreanSurnameSelect();
+  }
+
+  // Global mode: populate #gkorean-surname from the read-only surname table helper.
+  // Labels: KO `김 (金 · Kim)`, EN `Kim (金)` — EN labels never contain Hangul.
+  function fillKoreanSurnameSelect() {
+    var sel = $('gkorean-surname');
+    if (!sel) return;
+    var cur = sel.value || '';
+    var list = E.getSurnames ? E.getSurnames() : [];
+    var html = ['<option value="">' + esc(tr('form.korean_surname.auto')) + '</option>'];
+    list.forEach(function (s) {
+      var cands = s.hanja_candidates || [];
+      var hj = cands.length > 1 ? cands.join('/') : (s.hanja || '');
+      var label;
+      if (state.lang === 'en') {
+        label = s.romanized.common + (hj ? ' (' + hj + ')' : '');
+      } else {
+        label = s.hangul + ' (' + (hj || '-') + ' · ' + s.romanized.common + ')';
+      }
+      html.push('<option value="' + esc(s.hangul) + '">' + esc(label) + '</option>');
+    });
+    sel.innerHTML = html.join('');
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = '';
   }
 
   var SAMPLES = {
@@ -787,8 +822,8 @@
       en: { surname: 'Kim', hangryeol: '', 'hangryeol-pos': 'first', birth: '1990-05-17', time: '', gender: 'female', vibe: 'kdrama', script: 'any', avoid: '', hanja: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won' }
     },
     global: {
-      ko: { given: 'Sophia', gsurname: 'Rivera', 'surname-meaning': '', 'audience-foreign': false, birth: '1995-03-12', time: '', gender: 'female', vibe: '', script: 'any', avoid: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won', 'roman-style': 'common' },
-      en: { given: 'Sophia', gsurname: 'Rivera', 'surname-meaning': '', 'audience-foreign': false, birth: '1995-03-12', time: '', gender: 'female', vibe: '', script: 'any', avoid: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won', 'roman-style': 'common' }
+      ko: { given: 'Sophia', gsurname: 'Rivera', 'gkorean-surname': '', 'surname-meaning': '', 'audience-foreign': false, birth: '1995-03-12', time: '', gender: 'female', vibe: '', script: 'any', avoid: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won', 'roman-style': 'common' },
+      en: { given: 'Sophia', gsurname: 'Rivera', 'gkorean-surname': '', 'surname-meaning': '', 'audience-foreign': false, birth: '1995-03-12', time: '', gender: 'female', vibe: '', script: 'any', avoid: '', dialect: 'mainstream', pronunciation: 'link', strokes: 'won', 'roman-style': 'common' }
     }
   };
 
@@ -850,6 +885,9 @@
       if (gs) opts.surname = gs;
       var sm = $('surname-meaning').value.trim();
       if (sm) opts.surname_meaning = sm;
+      var ksEl = $('gkorean-surname');
+      var ks = ksEl ? ksEl.value.trim() : '';
+      if (ks) opts.korean_surname = ks;
       opts.roman_style = $('roman-style').value || 'common';
       if ($('audience-foreign').checked) opts.audience = 'foreign';
     }
@@ -858,7 +896,7 @@
     return opts;
   }
 
-  var ERR_FIELD = { NO_SURNAME: 'surname', BAD_SURNAME: 'surname', NO_GIVEN: 'given', BAD_GIVEN: 'given', BAD_BIRTH: 'birth', BAD_TIME: 'time', BAD_TIME_FORMAT: 'time', BAD_HANJA: 'hanja', BAD_HANGRYEOL: 'hangryeol' };
+  var ERR_FIELD = { NO_SURNAME: 'surname', BAD_SURNAME: 'surname', NO_GIVEN: 'given', BAD_GIVEN: 'given', BAD_BIRTH: 'birth', BAD_TIME: 'time', BAD_TIME_FORMAT: 'time', BAD_HANJA: 'hanja', BAD_HANGRYEOL: 'hangryeol', BAD_KOREAN_SURNAME: 'gkorean-surname' };
   function hangryeolErrorKey(code, message) {
     var msg = String(message || '');
     if (code === 'EMPTY_POOL') return 'err.hangryeol.empty';
@@ -920,7 +958,7 @@
   function clearError() {
     state.errorKey = null; state.errorField = null; state.errorCode = null; state.errorMessage = '';
     var box = $('form-error'); if (box) box.hidden = true;
-    ['surname', 'given', 'birth', 'time', 'hanja', 'hangryeol'].forEach(function (fid) {
+    ['surname', 'given', 'birth', 'time', 'hanja', 'hangryeol', 'gkorean-surname'].forEach(function (fid) {
       var input = $(fid);
       if (input && input.removeAttribute) {
         input.removeAttribute('aria-invalid');
@@ -1154,22 +1192,29 @@
 
   function renderSurname(sn) {
     var t = function (k) { return tr(k); };
-    var stepLabels = { 'echo': t('res.step.echo'), 'echo-partial': t('res.step.echo-partial'), 'meaning': t('res.step.meaning'), 'default': t('res.step.default') };
+    var stepLabels = { 'echo': t('res.step.echo'), 'echo-partial': t('res.step.echo-partial'), 'meaning': t('res.step.meaning'), 'default': t('res.step.default'), 'user_selected': t('res.step.user_selected') };
     var reason = state.lang === 'en' ? (sn.reason_en || '') : sn.reason;
     var echoLabel = sn.echo_type ? t('res.echo.' + sn.echo_type) : '';
     var alts = (state.lang === 'en' && sn.alternatives_en && sn.alternatives_en.length)
       ? sn.alternatives_en : (sn.alternatives || []);
+    var ambiguous = sn.hanja_status === 'ambiguous';
+    var hjCands = sn.hanja_candidates || [];
+    var hanjaTxt = sn.hanja || (ambiguous ? hjCands.join('·') : '');
     var extra = '';
     if (sn.suggested) {
       extra += '<p class="surname-suggested">' + esc(t('res.surname.suggested')) +
         (echoLabel ? ' · ' + esc(echoLabel) : '') + '</p>';
+    }
+    if (ambiguous) {
+      extra += '<p class="surname-suggested">' + esc(t('res.surname.unconfirmed')) +
+        (hjCands.length ? ' · ' + esc(t('res.surname.candidates')) + ': ' + esc(sn.hangul + ' ' + hjCands.join('·')) : '') + '</p>';
     }
     if (alts.length) {
       extra += '<p class="surname-alt">' + esc(t('res.surname.alternatives')) + ': ' + esc(alts.join(' · ')) + '</p>';
     }
     return '<section class="card surname-card">' +
       '<div class="card-head"><h3>' + esc(t('res.surname.title')) + '</h3><span class="badge badge--seal">' + esc(stepLabels[sn.step] || sn.step) + '</span></div>' +
-      '<div class="surname-main"><span class="surname-big">' + esc(sn.hangul) + '</span><span class="surname-hanja">' + esc(sn.hanja) + '</span><span class="surname-rom">' + esc(sn.romanized) + '</span></div>' +
+      '<div class="surname-main"><span class="surname-big">' + esc(sn.hangul) + '</span><span class="surname-hanja">' + esc(hanjaTxt) + '</span><span class="surname-rom">' + esc(sn.romanized) + '</span></div>' +
       extra +
       (reason ? '<p class="surname-reason">' + esc(reason) + '</p>' : '') + '</section>';
   }
@@ -1512,6 +1557,11 @@
       if (input && (fid === 'birth' || fid === 'time')) {
         input.addEventListener('change', function () { state.dtDraft[fid] = input.value || ''; });
       }
+    });
+    var gks = $('gkorean-surname');
+    if (gks) gks.addEventListener('change', function () {
+      if (gks.removeAttribute) gks.removeAttribute('aria-invalid');
+      var slot = $('err-gkorean-surname'); if (slot) slot.hidden = true;
     });
     var hrHanja = $('hangryeol-hanja');
     if (hrHanja) hrHanja.addEventListener('change', onHangryeolHanjaChange);

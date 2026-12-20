@@ -893,7 +893,8 @@
       roman_style: o.roman_style || 'common', avoid: o.avoid || new Set(), seed: 0, lang: o.lang === 'en' ? 'en' : 'ko',
       hangryeol: o.hangryeol || null, hangryeol_hanja: o.hangryeol_hanja || null,
       hangryeol_pos: o.hangryeol_pos || 'first', hangryeol_input: o.hangryeol_input || null,
-      hangryeol_native_fallback: !!o.hangryeol_native_fallback
+      hangryeol_native_fallback: !!o.hangryeol_native_fallback,
+      korean_surname: o.korean_surname || null, korean_surname_input: o.korean_surname_input || null
     };
   }
 
@@ -963,6 +964,31 @@
     var info = kb.hanja[ch];
     if (!info) return [];
     return allowedReadingsOf(info);
+  }
+
+  // getSurnames() -> the 26-surname table in rank order, read-only copy for the
+  // global-mode Korean surname dropdown. Never touches scoring or ranking.
+  // [{ hangul, hanja, hanja_alt, hanja_candidates, ambiguous, romanized: {common, revised},
+  //    meaning_en, meaning_ko, element, strokes, rank }, ...]
+  function getSurnames() {
+    var kb = getKB();
+    var sorted = kb.surnames.slice().sort(function (a, b) { return a.rank - b.rank; });
+    return sorted.map(function (sn) {
+      var cands = [sn.hanja].concat(sn.hanja_alt || []);
+      return {
+        hangul: sn.hangul,
+        hanja: sn.hanja,
+        hanja_alt: (sn.hanja_alt || []).slice(),
+        hanja_candidates: cands,
+        ambiguous: cands.length > 1,
+        romanized: { common: sn.romanized.common, revised: sn.romanized.revised },
+        meaning_en: (sn.meaning_en || []).slice(),
+        meaning_ko: sn.meaning_ko || '',
+        element: sn.element || null,
+        strokes: sn.strokes ? { fil: sn.strokes.fil, won: sn.strokes.won } : null,
+        rank: sn.rank
+      };
+    });
   }
 
   // parseHangryeol(text, kb) -> { input, syllable, hanja } | null (empty input).
@@ -1478,6 +1504,43 @@
     var original = (ctx.surname_input || '').trim();
     var key = phonNormalize(original);
     var ranking = surnameRanking(kb, ctx, pool);
+
+    if (ctx.korean_surname) {
+      // The user picked a Korean surname directly — it takes priority over the
+      // original surname / meaning hints. Homophonous surnames stay unconfirmed
+      // until their Hanja is given (정 / 정(丁)).
+      var ks = ctx.korean_surname;
+      ctx.surname = ks;
+      var ksAlts = [];
+      for (var ki = 0; ki < ranking.length && ksAlts.length < 3; ki++) {
+        if (ranking[ki].surname.hangul !== ks.hangul) ksAlts.push(ranking[ki].surname);
+      }
+      var ksAltKo = ksAlts.map(altString).join('·');
+      var ksAltEn = ksAlts.map(altStringEn).join(' · ');
+      var ksCands = ks.hanja_candidates || [];
+      var ksReason, ksReasonEn;
+      if (ks.hanja_status === 'ambiguous') {
+        ksReason = "사용자가 한국 성씨 '" + ks.hangul + "'을(를) 직접 선택했습니다. 한자 미확정 — 후보: " +
+          ksCands.join('·') + '. 한자를 지정하기 전에는 수리(원형이정)를 계산하지 않습니다.' +
+          (ksAltKo ? ' 다른 후보: ' + ksAltKo + '.' : '');
+        ksReasonEn = 'You chose the Korean surname ' + ks.romanized.common + ' directly. Its Hanja is unconfirmed (candidates: ' +
+          ksCands.join('/') + '), so 4-grid numerology is not calculated until a Hanja is specified.' +
+          (ksAltEn ? ' Other candidates: ' + ksAltEn + '.' : '');
+      } else {
+        ksReason = '사용자가 한국 성씨 ' + altString(ks) + '을(를) 직접 선택했습니다. ' +
+          '음차·사주·음령오행·수리 계산은 이 성씨를 기준으로 합니다.' +
+          (ksAltKo ? ' 다른 후보: ' + ksAltKo + '.' : '');
+        ksReasonEn = 'You chose the Korean surname ' + altStringEn(ks) + ' directly. ' +
+          'Phonetic echo, saju, sound-element and 4-grid numerology scoring use this surname.' +
+          (ksAltEn ? ' Other candidates: ' + ksAltEn + '.' : '');
+      }
+      return {
+        step: 'user_selected', echo_type: null, suggested: false,
+        candidates: [ks.hangul],
+        alternatives: ksAlts.map(altString), alternatives_en: ksAlts.map(altStringEn),
+        reason: ksReason, reason_en: ksReasonEn
+      };
+    }
 
     function finish(chosen, step, echoType, matched, reasonFn, reasonEnFn) {
       ctx.surname = chosen;
@@ -2105,6 +2168,55 @@
     return sn;
   }
 
+  function koreanSurnameError(message) { return codedError('BAD_KOREAN_SURNAME', message); }
+
+  // Parse a directly chosen Korean surname for global mode (김, 박, 정(丁)).
+  // Hanja confirmation follows ko mode: a single-Hanja surname is resolved_unique,
+  // a homophonous surname (정 鄭/丁, 유 柳/兪/劉/庾 …) stays ambiguous with hanja ''
+  // and no strokes unless its Hanja is given (specified).
+  function koreanSurnameObj(kb, text) {
+    var raw = String(text == null ? '' : text).trim();
+    if (!raw) throw koreanSurnameError('한국 성씨를 입력하세요 (예: 김 또는 김(金))');
+    var chars = Array.from(raw);
+    var syl = null, hj = null;
+    if (chars.length === 1 && isSyllable(chars[0])) {
+      syl = chars[0];
+    } else {
+      var m = /^(.)\s*\(\s*(.)\s*\)$/.exec(raw);
+      if (m) {
+        var a = m[1], b = m[2];
+        if (isSyllable(a) && !isSyllable(b)) { syl = a; hj = b; }
+        else if (!isSyllable(a) && isSyllable(b)) { syl = b; hj = a; }
+      }
+    }
+    if (!syl) throw koreanSurnameError("한국 성씨는 한글 한 글자(예: 김) 또는 김(金) 형식이어야 합니다");
+    if (!Object.prototype.hasOwnProperty.call(kb.surname_by_hangul, syl)) {
+      throw koreanSurnameError("한국 성씨 '" + syl + "'은(는) 지원하는 성씨 목록에 없습니다 (예: 김, 이, 박, 최 …)");
+    }
+    var sn = copySurname(kb.surname_by_hangul[syl]);
+    var cands = [sn.hanja].concat(sn.hanja_alt || []);
+    sn.hanja_candidates = cands;
+    if (hj) {
+      if (cands.indexOf(hj) < 0) {
+        throw koreanSurnameError("성씨 '" + syl + "'의 한자로 '" + hj + "'는 쓸 수 없습니다 (후보: " + cands.join('·') + ")");
+      }
+      sn.hanja = hj;
+      var info = kb.hanja[hj];
+      sn.strokes = info ? { fil: info.strokes.fil, won: info.strokes.won } : null;
+      sn.hanja_status = 'specified';
+      sn.hanja_confirmed = true;
+    } else if (cands.length === 1) {
+      sn.hanja_status = 'resolved_unique';
+      sn.hanja_confirmed = true;
+    } else {
+      sn.hanja = '';
+      sn.strokes = null;
+      sn.hanja_status = 'ambiguous';
+      sn.hanja_confirmed = false;
+    }
+    return sn;
+  }
+
   function filterWeights(w) {
     var out = {};
     Object.keys(w).forEach(function (k) { if (w[k] > 0) out[k] = w[k]; });
@@ -2217,6 +2329,10 @@
     ctx.given_word = given;
     ctx.surname_input = opts.surname ? String(opts.surname).trim() : null;
     ctx.surname_meaning = opts.surname_meaning ? String(opts.surname_meaning).trim() : null;
+    if (opts.korean_surname) {
+      ctx.korean_surname_input = String(opts.korean_surname).trim();
+      ctx.korean_surname = koreanSurnameObj(kb, ctx.korean_surname_input);
+    }
     var pool = buildPool(kb, ctx);
     if (!pool.length) throw codedError('EMPTY_POOL', 'no candidates left after filters (gender/script/avoid/hangryeol). Try fewer filters.');
     var snInfo = selectSurname(kb, ctx, pool);
@@ -2231,21 +2347,29 @@
     var sn = ctx.surname;
     var lang = ctx.lang;
     var meta = hangryeolMeta(kb, ctx);
+    var snOut = {
+      hangul: sn.hangul, hanja: sn.hanja || '', hanja_alt: (sn.hanja_alt || []).slice(),
+      romanized: ctx.roman_style === 'revised' ? sn.romanized.revised : sn.romanized.common,
+      element: sn.element || null, strokes: sn.strokes || null,
+      meaning_en: (sn.meaning_en || []).slice(), meaning_ko: sn.meaning_ko || '',
+      step: snInfo.step, echo_type: snInfo.echo_type, suggested: snInfo.suggested,
+      reason: snInfo.reason, reason_en: snInfo.reason_en,
+      matched: snInfo.candidates.slice(0, 25),
+      alternatives: snInfo.alternatives.slice(),
+      alternatives_en: snInfo.alternatives_en.slice()
+    };
+    if (snInfo.step === 'user_selected') {
+      snOut.hanja_status = sn.hanja_status;
+      snOut.hanja_confirmed = !!sn.hanja_confirmed;
+      snOut.hanja_candidates = (sn.hanja_candidates || []).slice();
+    }
+    var inputOut = { given: given, hangryeol: meta ? meta.input : null, hangryeol_pos: meta ? meta.position : null };
+    if (ctx.korean_surname_input) inputOut.korean_surname = ctx.korean_surname_input;
     return {
       skill: 'k-name-skill', version: VERSION, mode: 'global',
       schema_version: '1.0', rules_version: 'simple-v1', score_max: 100, rules_meta: rulesMeta(),
-      input: { given: given, hangryeol: meta ? meta.input : null, hangryeol_pos: meta ? meta.position : null },
-      surname: {
-        hangul: sn.hangul, hanja: sn.hanja || '', hanja_alt: (sn.hanja_alt || []).slice(),
-        romanized: ctx.roman_style === 'revised' ? sn.romanized.revised : sn.romanized.common,
-        element: sn.element || null, strokes: sn.strokes || null,
-        meaning_en: (sn.meaning_en || []).slice(), meaning_ko: sn.meaning_ko || '',
-        step: snInfo.step, echo_type: snInfo.echo_type, suggested: snInfo.suggested,
-        reason: snInfo.reason, reason_en: snInfo.reason_en,
-        matched: snInfo.candidates.slice(0, 25),
-        alternatives: snInfo.alternatives.slice(),
-        alternatives_en: snInfo.alternatives_en.slice()
-      },
+      input: inputOut,
+      surname: snOut,
       hangryeol: meta,
       hangryeol_position: meta ? meta.position : null,
       warnings: meta && meta.native_fallback ? [HANGRYEOL_NATIVE_FALLBACK_KO] : [],
@@ -2281,7 +2405,7 @@
     VERSION: VERSION,
     setData: setData, getKB: getKB,
     ko: knameKo, global: knameGlobal, hanjaLookup: hanjaLookup, stats: stats,
-    getHanjaBySyllable: getHanjaBySyllable, getReadsByHanja: getReadsByHanja,
+    getHanjaBySyllable: getHanjaBySyllable, getReadsByHanja: getReadsByHanja, getSurnames: getSurnames,
     publicSaju: publicSaju, parseHangryeol: parseHangryeol,
     hangul: hangul, ohaeng: ohaeng, saju: saju, suri: suri, phonetics: phonetics,
     engine: {
