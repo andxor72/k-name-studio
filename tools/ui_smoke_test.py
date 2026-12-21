@@ -119,8 +119,8 @@ def check(cond, label):
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
 with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
     index_html = f.read()
-check(index_html.count('?v=0.1.12') >= 4 and '?v=0.1.11' not in index_html and '?v=0.1.10' not in index_html,
-      'index.html: asset version query bumped to v=0.1.12')
+check(index_html.count('?v=0.1.13') >= 4 and '?v=0.1.12' not in index_html and '?v=0.1.11' not in index_html,
+      'index.html: asset version query bumped to v=0.1.13')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')

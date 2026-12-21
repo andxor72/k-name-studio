@@ -846,7 +846,7 @@
 
   var VIBES = {
     kdrama: { title_ko: '드라마 주인공', title_en: 'K-drama lead', desc_ko: '또렷한 인상과 세련된 현대 감성', desc_en: 'A distinct impression with a refined, modern feel', tags: ['modern', 'classic'] },
-    kpop: { title_ko: 'K-pop 무대', title_en: 'K-pop stage', desc_ko: '선명하고 자신감 있는 현대적 감성', desc_en: 'A vivid, confident, modern feel', tags: ['modern'] },
+    kpop: { title_ko: 'K-pop 스타', title_en: 'K-pop star', desc_ko: '선명하고 자신감 있는 현대적 감성', desc_en: 'A vivid, confident, modern feel', tags: ['modern'] },
     royal: { title_ko: '전통·학자', title_en: 'Royal scholar', desc_ko: '고전적이고 단정한 인상', desc_en: 'A classical, composed impression', tags: ['classic'] },
     native: { title_ko: '순우리말', title_en: 'Pure Korean', desc_ko: '자연에서 온 순우리말 감성', desc_en: 'A pure Korean feel drawn from nature', tags: ['natural'] }
   };
