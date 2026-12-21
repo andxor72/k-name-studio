@@ -148,6 +148,15 @@
       'res.primary': '1순위',
       'res.strength': '일간 참고',
       'res.saju_note': '간이 계산이며 유파에 따라 다를 수 있음. 용신을 확정하지 않음.',
+      'res.saju.daymaster': '일간 기질',
+      'res.saju.season': '태어난 계절',
+      'res.saju.balance': '오행 균형과 보완 이유',
+      'res.saju.strength': '강점',
+      'res.reading': '종합 이름 해설',
+      'res.reading.meaning': '글자 뜻',
+      'res.reading.saju': '사주 보완',
+      'res.reading.sound': '음령오행',
+      'res.reading.suri': '수리 4격',
       'res.surname.title': '추천 한국 성씨',
       'res.step.echo': '1단계 · 음차 에코',
       'res.step.echo-partial': '1단계 · 부분 음차 에코',
@@ -373,6 +382,15 @@
       'res.primary': 'primary',
       'res.strength': 'Day master',
       'res.saju_note': 'Simplified calculation; schools may differ. No yongsin is determined.',
+      'res.saju.daymaster': 'Day master',
+      'res.saju.season': 'Season of birth',
+      'res.saju.balance': 'Element balance & why',
+      'res.saju.strength': 'Strengths',
+      'res.reading': 'Name reading',
+      'res.reading.meaning': 'Characters',
+      'res.reading.saju': 'Saju balance',
+      'res.reading.sound': 'Sound elements',
+      'res.reading.suri': 'Numerology',
       'res.surname.title': 'Recommended Korean surname',
       'res.step.echo': 'Step 1 · phonetic echo',
       'res.step.echo-partial': 'Step 1 · partial phonetic echo',
@@ -492,6 +510,508 @@
 
   function elLabel(e) {
     return state.lang === 'en' ? (EL_EN[e] + ' ' + EL_HANJA[e]) : (EL_HANJA[e] + ' ' + EL_KO[e]);
+  }
+
+  /* ------------------------------------------------------------------ saju reading data */
+
+  // Ten heavenly stems as Day Master (일간) — temperament, image and strengths.
+  var DAY_MASTER = {
+    '甲': {
+      rom: 'Gap', yy: 'Yang', el: 'wood',
+      ko: { image: '큰 나무', desc: '곧게 하늘로 뻗는 큰 나무처럼, 목표를 세우면 곧은 길로 밀고 나가는 기질입니다. 성장하려는 기운이 크고, 주변에 그늘을 드리워 사람을 품는 넉넉함이 있습니다.', strength: '큰 그림을 보는 기획력과 앞장서는 리더십, 끝까지 밀고 나가는 추진력' },
+      en: { image: 'tall tree', desc: 'Like a tall tree reaching straight for the sky, a person born on a 甲 day moves along a straight path once a goal is set. The drive to grow is strong, with the generosity to shelter others in its shade.', strength: 'big-picture planning, leadership that steps forward, and steady drive' }
+    },
+    '乙': {
+      rom: 'Eul', yy: 'Yin', el: 'wood',
+      ko: { image: '덩굴과 화초', desc: '덩굴과 화초가 바람에 따라 유연하게 자라듯, 부드럽고 섬세하게 주변과 어울리는 기질입니다. 겉은 여리지만 어려움 속에서도 끈질기게 살아남는 유연함이 있습니다.', strength: '유연한 적응력과 끈기, 사람의 마음을 읽는 섬세함' },
+      en: { image: 'vine and flower', desc: 'Like a vine or flower bending with the wind, a person born on a 乙 day is gentle, delicate and attuned to their surroundings. Soft on the outside, they have the flexibility to endure and keep growing.', strength: 'adaptive flexibility, persistence, and sensitivity to people' }
+    },
+    '丙': {
+      rom: 'Byeong', yy: 'Yang', el: 'fire',
+      ko: { image: '태양', desc: '태양이 온 세상을 비추듯, 밝고 열정적인 기질입니다. 솔직하고 표현이 분명해 주변 분위기를 환하게 밝히며, 먼저 다가가는 사교성이 있습니다.', strength: '사람을 밝히는 에너지와 솔직한 표현력, 시원한 추진력' },
+      en: { image: 'sun', desc: 'Like the sun lighting the whole world, a person born on a 丙 day is bright and passionate. Honest and expressive, they brighten the mood around them and reach out to people first.', strength: 'energy that lifts others, candid expression, and bold drive' }
+    },
+    '丁': {
+      rom: 'Jeong', yy: 'Yin', el: 'fire',
+      ko: { image: '촛불과 등불', desc: '어둠 속 촛불처럼 은은하지만 꺼지지 않는 열정을 가진 기질입니다. 겉으로는 차분해 보여도 안쪽에 집중력과 섬세한 감각이 살아 있습니다.', strength: '한 곳을 깊게 비추는 집중력, 섬세한 배려와 직관' },
+      en: { image: 'candle flame', desc: 'Like a candle in the dark, a person born on a 丁 day holds a quiet warmth that does not easily go out. Calm on the surface, they keep deep focus and a delicate inner sense.', strength: 'deep focus, considerate care, and intuition' }
+    },
+    '戊': {
+      rom: 'Mu', yy: 'Yang', el: 'earth',
+      ko: { image: '큰 산과 대지', desc: '큰 산이나 넓은 대지처럼 묵직하고 듬직한 기질입니다. 쉽게 흔들리지 않는 안정감으로 사람을 품고, 맡은 일을 끝까지 지켜냅니다.', strength: '흔들리지 않는 안정감과 책임감, 사람을 중재하는 포용력' },
+      en: { image: 'mountain', desc: 'Like a mountain or a broad plain, a person born on a 戊 day is solid and dependable. Steady and hard to shake, they shelter people and see responsibilities through.', strength: 'steadiness, responsibility, and a mediating embrace' }
+    },
+    '己': {
+      rom: 'Gi', yy: 'Yin', el: 'earth',
+      ko: { image: '기름진 밭', desc: '곡식을 키우는 기름진 밭처럼 부드럽고 실용적인 기질입니다. 현실 감각이 좋고, 주변 사람을 돌보며 자라게 하는 힘이 있습니다.', strength: '현실적인 감각, 사람을 살리는 배려와 조율 능력' },
+      en: { image: 'garden field', desc: 'Like fertile soil that feeds the harvest, a person born on a 己 day is gentle and practical. Grounded in reality, they have a way of caring for people and helping them grow.', strength: 'practical sense, nurturing care, and skill at harmonizing' }
+    },
+    '庚': {
+      rom: 'Gyeong', yy: 'Yang', el: 'metal',
+      ko: { image: '무쇠와 칼', desc: '단단한 무쇠와 날카로운 칼처럼 결단력 있고 의리가 강한 기질입니다. 옳고 그름이 분명하고, 한번 정한 일은 물러서지 않는 추진력이 있습니다.', strength: '맺고 끊는 결단력과 의리, 목표를 향한 강한 추진력' },
+      en: { image: 'steel blade', desc: 'Like forged steel and a sharp blade, a person born on a 庚 day is decisive and loyal. With a clear sense of right and wrong, they push a decision through without backing down.', strength: 'decisiveness, loyalty, and strong follow-through' }
+    },
+    '辛': {
+      rom: 'Sin', yy: 'Yin', el: 'metal',
+      ko: { image: '보석과 진주', desc: '빛을 받아 반짝이는 보석처럼 섬세하고 세련된 감각을 지닌 기질입니다. 눈썰미가 좋고, 작은 결까지 다듬으려는 완성도에 대한 자존심이 있습니다.', strength: '정교한 완성도와 세련된 심미안, 예리한 판단력' },
+      en: { image: 'jewel', desc: 'Like a jewel catching the light, a person born on a 辛 day is refined and finely tuned. Keenly observant, they take pride in finishing every small detail.', strength: 'craftsmanship, aesthetic sense, and sharp judgment' }
+    },
+    '壬': {
+      rom: 'Im', yy: 'Yang', el: 'water',
+      ko: { image: '바다와 큰 강', desc: '넓은 바다와 큰 강처럼 마음이 넓고 흐름을 읽는 지혜가 있는 기질입니다. 포부가 크고, 상황에 맞춰 유연하게 나아가는 힘이 있습니다.', strength: '큰 흐름을 읽는 지혜와 포용력, 유연한 추진력' },
+      en: { image: 'ocean and great river', desc: 'Like the sea and a great river, a person born on a 壬 day has a broad mind and the wisdom to read the flow. Ambitious, they move forward flexibly as situations change.', strength: 'wisdom to see the bigger flow, openness, and flexible drive' }
+    },
+    '癸': {
+      rom: 'Gye', yy: 'Yin', el: 'water',
+      ko: { image: '이슬과 샘물', desc: '이슬과 샘물처럼 조용하고 맑은 기질입니다. 생각이 깊고 공감이 섬세하며, 눈에 띄지 않아도 꾸준히 흐르는 힘이 있습니다.', strength: '섬세한 관찰력과 공감력, 조용히 꾸준한 지혜' },
+      en: { image: 'dew and spring water', desc: 'Like dew and a clear spring, a person born on a 癸 day is quiet and clear. A deep thinker with delicate empathy, they keep flowing steadily even when unnoticed.', strength: 'fine observation, empathy, and quiet, steady wisdom' }
+    }
+  };
+
+  // Month branch (월지) → season: 寅卯辰 spring · 巳午未 summer · 申酉戌 autumn · 亥子丑 winter.
+  var SEASON_OF_BRANCH = { '寅': 'spring', '卯': 'spring', '辰': 'spring', '巳': 'summer', '午': 'summer', '未': 'summer', '申': 'autumn', '酉': 'autumn', '戌': 'autumn', '亥': 'winter', '子': 'winter', '丑': 'winter' };
+  var SEASON_NAME = { spring: { ko: '봄', en: 'Spring' }, summer: { ko: '여름', en: 'Summer' }, autumn: { ko: '가을', en: 'Autumn' }, winter: { ko: '겨울', en: 'Winter' } };
+  var SEASON_LINE = {
+    spring: { ko: '봄은 싹이 트고 자라는 계절 — 새것을 시작하고 뻗어 나가는 기운이 강한 때입니다.', en: 'Spring is when life sprouts and grows — a time with a strong drive to begin and branch out.' },
+    summer: { ko: '여름은 양기가 한껏 오르는 계절 — 뜨거운 열정과 표현, 활발한 활동의 기운이 넘칩니다.', en: 'Summer is when yang energy peaks — abundant warmth, expression and lively activity.' },
+    autumn: { ko: '가을은 거두어들이고 정리하는 계절 — 결실을 맺고 단단하게 마무리하는 기운이 강합니다.', en: 'Autumn is the season to gather and settle — a time of fruition and firm completion.' },
+    winter: { ko: '겨울은 감추고 저장하는 계절 — 조용히 안을 채우며 지혜를 쌓는 기운이 깃듭니다.', en: 'Winter is the season to store and conserve — energy turns inward to gather wisdom.' }
+  };
+
+  function elTag(e) {
+    if (!e) return '';
+    return state.lang === 'en' ? (EL_EN[e] + ' (' + EL_HANJA[e] + ')') : (EL_HANJA[e] + '(' + EL_KO[e] + ')');
+  }
+  function romSyllable(s) {
+    var str = String(s == null ? '' : s);
+    if (state.lang !== 'en') return str;
+    if (E.hangul && E.hangul.prettyRomanized) {
+      var r = E.hangul.prettyRomanized(str);
+      if (r) return r;
+    }
+    return '';
+  }
+  function lowerFirst(s) { s = String(s || ''); return s ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
+  function hasBatchim(ch) {
+    if (!ch) return false;
+    var code = ch.charCodeAt(0);
+    if (code < 0xAC00 || code > 0xD7A3) return false;
+    return (code - 0xAC00) % 28 !== 0;
+  }
+  function koJoinQuoted(items) {
+    if (!items.length) return '';
+    if (items.length === 1) return "'" + items[0] + "'";
+    var out = "'" + items[0] + "'";
+    for (var i = 1; i < items.length - 1; i++) out += ", '" + items[i] + "'";
+    var prevLast = items[items.length - 2];
+    out += (hasBatchim(String(prevLast).slice(-1)) ? '과' : '와') + " '" + items[items.length - 1] + "'";
+    return out;
+  }
+  function enQuotedAnd(items) {
+    if (!items.length) return '';
+    if (items.length === 1) return '"' + items[0] + '"';
+    return items.slice(0, -1).map(function (x) { return '"' + x + '"'; }).join(', ') + ' and "' + items[items.length - 1] + '"';
+  }
+  function joinEls(list) {
+    var l = list || [];
+    if (!l.length) return '';
+    if (state.lang === 'en') {
+      var parts = l.map(elTag);
+      if (parts.length === 1) return parts[0];
+      return parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+    }
+    return l.map(elTag).join(' · ');
+  }
+  function shortMeaningEn(m) {
+    var t = String(m || '').split(';')[0].trim();
+    return t || String(m || '');
+  }
+  function pctOf(v) { return Math.round((Number(v) || 0) * 100) + '%'; }
+
+  function buildBalancePanel(saju) {
+    var lang = state.lang;
+    var defi = saju.deficient_ordered || [];
+    var exc = saju.excess || [];
+    var els = saju.elements || {};
+    var ratios = saju.ratios || {};
+    var top = [], maxR = -1;
+    ELEMENTS.forEach(function (e) {
+      var r = Number(ratios[e]) || 0;
+      if (r > maxR + 1e-9) { maxR = r; top = [e]; }
+      else if (Math.abs(r - maxR) <= 1e-9) top.push(e);
+    });
+    var zero = defi.filter(function (e) { return (Number(els[e]) || 0) === 0; });
+    var primary = defi.length ? defi[0] : null;
+    var topTxt = top.map(function (e) { return elTag(e) + ' ' + pctOf(ratios[e]); }).join(' · ');
+    var lowTxt = defi.map(elTag).join(' · ');
+    var out = [];
+    out.push('<div class="saju-panel saju-balance">');
+    out.push('<div class="saju-panel-head"><span class="panel-kicker">' + esc(tr('res.saju.balance')) + '</span></div>');
+    if (lang === 'en') {
+      var leadEn = 'Strongest: <b>' + esc(topTxt) + '</b> · ' + (zero.length ? 'Empty: ' : 'Least: ') + '<b>' + esc(lowTxt || '—') + '</b>';
+      if (primary) leadEn += ' — the first element to supplement in the name is <b>' + esc(elTag(primary)) + '</b>.';
+      out.push('<p class="balance-lead">' + leadEn + '</p>');
+      if (primary) {
+        out.push('<p class="balance-why">' + esc('Adding ' + elTag(primary) + ' energy through the name is thought to restore an even circulation among the five elements, so the day master’s temperament can express itself comfortably. Korean names carry this energy through each Hanja’s own element and through the sound element of the name’s initial consonants.') + '</p>');
+      } else {
+        out.push('<p class="balance-why">' + esc('All five elements are fairly even, so there is little to supplement in the name.') + '</p>');
+      }
+      if (exc.length) {
+        out.push('<p class="balance-why">' + esc(exc.map(elTag).join(' · ') + (exc.length > 1 ? ' are at 30% or more (excess), so the name avoids adding more of them.' : ' is at 30% or more (excess), so the name avoids adding more of it.')) + '</p>');
+      } else {
+        out.push('<p class="balance-why">' + esc('No element goes past the 30% excess threshold.') + '</p>');
+      }
+    } else {
+      var leadKo = '가장 왕성한 오행 · <b>' + esc(topTxt) + '</b> / ' + (zero.length ? '비어 있는 오행' : '가장 적은 오행') + ' · <b>' + esc(lowTxt || '없음') + '</b>';
+      if (primary) leadKo += ' — 이름에서 1순위로 보완할 오행은 <b>' + esc(elTag(primary)) + '</b>입니다.';
+      out.push('<p class="balance-lead">' + leadKo + '</p>');
+      if (primary) {
+        out.push('<p class="balance-why">' + esc('이름에 ' + elTag(primary) + ' 기운을 보태면 한쪽으로 쏠린 오행 사이의 흐름이 고르게 돌아, 타고난 일간의 기질이 한결 편안하게 발휘된다고 봅니다. 이름에서는 한자의 자원오행과 이름 첫소리의 음령오행으로 이 기운을 보탭니다.') + '</p>');
+      } else {
+        out.push('<p class="balance-why">' + esc('다섯 오행이 비교적 고르게 갖춰져 있어 이름에서 크게 보완할 오행은 없습니다.') + '</p>');
+      }
+      if (exc.length) {
+        out.push('<p class="balance-why">' + esc(exc.map(elTag).join(' · ') + ' 기운은 30% 이상으로 과다해, 이름에서는 더하지 않고 피합니다.') + '</p>');
+      } else {
+        out.push('<p class="balance-why">' + esc('과다 기준(30%)을 넘는 오행은 없습니다.') + '</p>');
+      }
+    }
+    out.push('</div>');
+    return out.join('');
+  }
+
+  function givenSyllables(c) {
+    var full = String((c && c.full_hangul) || '');
+    if (full.length <= 1) return full.split('');
+    return full.slice(1).split('');
+  }
+  function firstReadingFor(h, syllable) {
+    var reads = (h && h.reading) || [];
+    if (syllable && reads.indexOf(syllable) >= 0) return syllable;
+    return reads.length ? reads[0] : '';
+  }
+  function soundChainParts(c) {
+    var detail = c.detail || {};
+    var els = (detail.sound && detail.sound.elements) || [];
+    var sylls = String(c.full_hangul || '').split('');
+    if (!els.length || els.length !== sylls.length) return null;
+    var pairs = [];
+    var counts = { forward: 0, reverse: 0, same: 0, control: 0, controlled: 0 };
+    for (var i = 0; i + 1 < els.length; i++) {
+      var rel = (E.ohaeng && E.ohaeng.relation) ? E.ohaeng.relation(els[i], els[i + 1]) : 'same';
+      counts[rel] = (counts[rel] || 0) + 1;
+      pairs.push({ a: els[i], b: els[i + 1], rel: rel });
+    }
+    return { els: els, sylls: sylls, pairs: pairs, counts: counts };
+  }
+  function suriSummary(c) {
+    var detail = c.detail || {};
+    var s = detail.suri;
+    if (!s || !s.grids) return null;
+    var lang = state.lang;
+    var keys = ['won', 'hyeong', 'i', 'jeong'];
+    var koLabels = { won: '원격', hyeong: '형격', i: '이격', jeong: '정격' };
+    var enLabels = { won: 'Won', hyeong: 'Hyeong', i: 'I', jeong: 'Jeong' };
+    var good = 0, fair = 0, caution = 0;
+    var parts = keys.map(function (k) {
+      var g = lang === 'en' ? ((s.grades_en || {})[k] || (s.grades || {})[k] || '') : ((s.grades || {})[k] || '');
+      var rank = lang === 'en'
+        ? ((g === 'excellent' || g === 'good' || g === 'fair-good') ? 'good' : (g === 'fair' ? 'fair' : 'caution'))
+        : ((g === '대길' || g === '길' || g === '반길') ? 'good' : (g === '평' ? 'fair' : 'caution'));
+      if (rank === 'good') good++; else if (rank === 'fair') fair++; else caution++;
+      return (lang === 'en' ? enLabels[k] : koLabels[k]) + ' ' + s.grids[k] + ' ' + g;
+    });
+    return { parts: parts, good: good, fair: fair, caution: caution, disputed: s.disputed || [], nums: s.grids };
+  }
+
+  // 종합 이름 해설 — shared by the on-screen card and the PNG name card.
+  function buildNameReading(c) {
+    var lang = state.lang;
+    var detail = c.detail || {};
+    var given = givenSyllables(c);
+    var hanjaInfo = (c.hanja_info || []).filter(function (h) { return h && h.char; });
+    var sound = soundChainParts(c);
+    var suri = suriSummary(c);
+    var sj = detail.saju || null;
+    var defi = (sj && sj.deficient) || [];
+    var exc = (sj && sj.excess) || [];
+    var primary = defi.length ? defi[0] : null;
+    var soundEls = (detail.sound && detail.sound.elements) || [];
+    var offset = String(c.full_hangul || '').length - given.length;
+    var hanjaHits = [], soundHits = [];
+    if (primary) {
+      hanjaInfo.forEach(function (h) { if (h.element === primary) hanjaHits.push(h.char); });
+      for (var i = 0; i < given.length; i++) { if (soundEls[offset + i] === primary) soundHits.push(given[i]); }
+    }
+    var excHits = false;
+    if (exc.length) {
+      hanjaInfo.forEach(function (h) { if (exc.indexOf(h.element) >= 0) excHits = true; });
+      for (var j = 0; j < given.length; j++) { if (exc.indexOf(soundEls[offset + j]) >= 0) excHits = true; }
+    }
+    var chars = hanjaInfo.map(function (h) { return h.char; });
+    var huns = hanjaInfo.map(function (h) { return h.hun || h.char; });
+    var shortM = hanjaInfo.map(function (h) { return shortMeaningEn(h.meaning_en); });
+
+    // --- 글자 뜻
+    var meaningSentence = '', meaningLead = '';
+    if (c.is_native) {
+      var mko = c.meaning_ko || '';
+      var men = c.meaning_en || '';
+      if (lang === 'en') {
+        meaningSentence = 'Pure Korean name ' + (c.romanized || '') + (men ? ' — a native Korean word meaning "' + men + '"' : '') + (c.hint_char ? ' (the reference character ' + c.hint_char + ' marks the meaning).' : '.');
+        meaningLead = men ? ('Pure Korean "' + men + '"') : 'Pure Korean';
+      } else {
+        meaningSentence = '순우리말 ‘' + c.full_hangul + '’' + (mko ? ' — ‘' + mko + '’의 뜻을 담은 우리말 이름입니다' : ' — 우리말 이름입니다') + (c.hint_char ? '(뜻 참고 글자 ' + c.hint_char + ').' : '.');
+        meaningLead = mko ? ('순우리말 ‘' + mko + '’') : ('순우리말 ‘' + c.full_hangul + '’');
+      }
+    } else if (hanjaInfo.length) {
+      if (lang === 'en') {
+        var detailsEn = hanjaInfo.map(function (h, idx) {
+          var syl = given[idx] || '';
+          var rd = firstReadingFor(h, syl);
+          var rdEn = rd ? lowerFirst(romSyllable(rd)) : '';
+          return h.char + ' (' + shortMeaningEn(h.meaning_en) + (rdEn ? ', ' + rdEn : '') + ')';
+        });
+        meaningSentence = detailsEn.join(' + ') + ' — the name combines the meanings ' + enQuotedAnd(shortM) + '.';
+        meaningLead = chars.join('·') + ' (' + shortM.join(', ') + ')';
+      } else {
+        var detailsKo = hanjaInfo.map(function (h, idx) {
+          var syl = given[idx] || '';
+          var rd = firstReadingFor(h, syl);
+          return h.char + '(' + (h.hun || '') + (rd ? ' ' + rd : '') + ')';
+        });
+        meaningSentence = detailsKo.join(' + ') + ' — ' + koJoinQuoted(huns) + '의 뜻을 모아 지은 이름입니다.';
+        meaningLead = '한자 ' + chars.join('·') + '(' + huns.join('·') + ')';
+      }
+    } else {
+      meaningSentence = lang === 'en' ? 'A name made from Hanja.' : '한자로 지은 이름입니다.';
+      meaningLead = c.full_hangul || '';
+    }
+
+    // --- 사주 보완
+    var sajuSentence = '';
+    if (sj) {
+      if (lang === 'en') {
+        if (!primary) {
+          sajuSentence = 'All five elements are fairly even, so there is nothing particular to supplement in the name.';
+        } else {
+          var srcEn = '';
+          if (hanjaHits.length && soundHits.length) srcEn = 'the element of Hanja ' + hanjaHits.join('·') + ' and the sound element of ' + soundHits.map(romSyllable).join(', ');
+          else if (hanjaHits.length) srcEn = 'the element of Hanja ' + hanjaHits.join('·');
+          else if (soundHits.length) srcEn = 'the sound element of ' + soundHits.map(romSyllable).join(', ');
+          sajuSentence = srcEn
+            ? ('The saju is short of ' + elTag(primary) + ', which the name supplies through ' + srcEn + '.')
+            : ('No character directly supplies the lacking ' + elTag(primary) + '; the name balances the chart in its other factors.');
+          if (defi.length > 1) sajuSentence += ' The deficient elements are ' + joinEls(defi) + ', with ' + elTag(primary) + ' coming first.';
+        }
+        if (exc.length) {
+          sajuSentence += excHits
+            ? ' Some excess ' + joinEls(exc) + ' still appears and is treated as a penalty in the score.'
+            : ' Excess ' + joinEls(exc) + ' (30% or more) is avoided rather than added.';
+        }
+      } else {
+        if (!primary) {
+          sajuSentence = '다섯 오행이 비교적 고르게 갖춰져 있어, 이름에서 특별히 보완할 오행은 없습니다.';
+        } else {
+          var el = elTag(primary);
+          if (hanjaHits.length && soundHits.length) sajuSentence = '사주에서 부족한 ' + el + ' 기운을 한자 ' + hanjaHits.join('·') + '의 자원오행과 이름 소리(' + soundHits.join('·') + ')의 초성으로 함께 보완합니다.';
+          else if (hanjaHits.length) sajuSentence = '사주에서 부족한 ' + el + ' 기운을 한자 ' + hanjaHits.join('·') + '의 자원오행으로 보완합니다.';
+          else if (soundHits.length) sajuSentence = '사주에서 부족한 ' + el + ' 기운을 이름 소리(' + soundHits.join('·') + ')의 초성(음령오행)으로 보완합니다.';
+          else sajuSentence = '사주에서 부족한 ' + el + ' 기운을 글자에서 직접 채우지는 못했지만, 이름의 다른 요소로 균형을 맞췄습니다.';
+          if (defi.length > 1) sajuSentence += ' 부족 오행은 ' + defi.map(elTag).join(' · ') + '이며, 1순위는 ' + el + '입니다.';
+        }
+        if (exc.length) {
+          sajuSentence += excHits
+            ? ' 과다한 ' + exc.map(elTag).join(' · ') + ' 기운이 일부 들어 있어 점수에서는 감점으로 다룹니다.'
+            : ' 과다한 ' + exc.map(elTag).join(' · ') + ' 기운(30% 이상)은 이름에서 더하지 않도록 피했습니다.';
+        }
+      }
+    }
+
+    // --- 음령오행
+    var soundSentence = '';
+    var gen = 0, same = 0, ctrl = 0;
+    if (sound) {
+      gen = (sound.counts.forward || 0) + (sound.counts.reverse || 0);
+      same = sound.counts.same || 0;
+      ctrl = (sound.counts.control || 0) + (sound.counts.controlled || 0);
+      var chain = sound.sylls.map(function (s, i) {
+        return lang === 'en'
+          ? (romSyllable(s) + ' (' + EL_EN[sound.els[i]] + ')')
+          : (s + '(' + EL_HANJA[sound.els[i]] + ')');
+      }).join(' → ');
+      if (lang === 'en') {
+        if (ctrl === 0 && gen > 0 && same === 0) soundSentence = chain + ' — every step generates the next element.';
+        else if (ctrl === 0 && gen > 0) soundSentence = chain + ' — ' + gen + ' generating and ' + same + ' same-element steps, with no overcoming.';
+        else if (ctrl === 0) soundSentence = chain + ' — the same element repeats evenly.';
+        else soundSentence = chain + ' — ' + gen + ' generating, ' + same + ' same-element and ' + ctrl + ' overcoming steps are mixed.';
+      } else {
+        if (ctrl === 0 && gen > 0 && same === 0) soundSentence = chain + ' — 모두 상생으로 이어지는 흐름입니다.';
+        else if (ctrl === 0 && gen > 0) soundSentence = chain + ' — 상생 ' + gen + '곳, 상비 ' + same + '곳으로 고르게 이어집니다.';
+        else if (ctrl === 0) soundSentence = chain + ' — 같은 기운끼리 고르게 이어집니다.';
+        else soundSentence = chain + ' — 상생 ' + gen + '곳, 상비 ' + same + '곳, 상극 ' + ctrl + '곳이 섞여 있습니다.';
+      }
+    }
+
+    // --- 수리 4격
+    var suriSentence = '';
+    if (suri) {
+      var gs = suri.parts.join(' · ');
+      if (lang === 'en') {
+        var tailEn = suri.good === 4 ? 'all 4 grids are favourable.' : (suri.good === 0 ? 'none of the 4 grids is favourable, so they stay a reference only.' : suri.good + ' of the 4 grids are favourable.');
+        suriSentence = gs + ' — ' + tailEn;
+        if (suri.disputed.length) suriSentence += ' 81-stroke number ' + suri.disputed.join('·') + ' is disputed across schools.';
+      } else {
+        var tailKo = suri.good === 4 ? '네 격 모두 길한 수입니다.' : (suri.good === 0 ? '길한 수가 적어 참고 지표로만 봅니다.' : '네 격 가운데 ' + suri.good + '격이 길한 수입니다.');
+        suriSentence = gs + ' — ' + tailKo;
+        if (suri.disputed.length) suriSentence += ' 81수리 ' + suri.disputed.join('·') + '은 유파에 따라 길·흉이 갈리는 수입니다.';
+      }
+    } else if (c.is_native) {
+      suriSentence = lang === 'en' ? 'This is a pure Korean name, so 4-grid numerology is not calculated from Hanja strokes.' : '순우리말 이름이라 수리 4격은 한자 획수로 계산하지 않습니다.';
+    } else {
+      suriSentence = lang === 'en' ? 'The surname Hanja or its strokes are unconfirmed, so 4-grid numerology is not calculated.' : '성씨 한자·획수가 확정되지 않아 수리 4격은 계산하지 않았습니다.';
+    }
+
+    // --- 한 줄 종합 (lead)
+    var lead = '';
+    var hh = hanjaHits.join('·');
+    var shKo = soundHits.join('·');
+    var shEn = soundHits.map(romSyllable).join(', ');
+    if (lang === 'en') {
+      var first = (c.is_native || !hanjaInfo.length)
+        ? ('The name is a pure Korean word' + (c.meaning_en ? ' meaning "' + c.meaning_en + '"' : ''))
+        : ('The name carries the meanings of ' + chars.join('·') + ' (' + shortM.join(', ') + ')');
+      if (!sj || !primary) {
+        first += ' and keeps the five elements in balance.';
+      } else if (hanjaHits.length || soundHits.length) {
+        var srcLead = (hanjaHits.length && soundHits.length)
+          ? ('the element of Hanja ' + hh + ' and the sound element of ' + shEn)
+          : (hanjaHits.length ? ('the element of Hanja ' + hh) : ('the sound element of ' + shEn));
+        first += ' and supplies the saju’s lacking ' + elTag(primary) + ' through ' + srcLead + '.';
+      } else {
+        first += ' and balances the saju’s lacking ' + elTag(primary) + ' by avoiding excess elements.';
+      }
+      var second = '';
+      if (sound) {
+        var soundClauseEn = (ctrl === 0 && gen > 0 && same === 0) ? 'Its sound elements generate one another'
+          : (ctrl === 0 && gen > 0) ? ('Its sound elements flow through ' + gen + ' generating and ' + same + ' same-element steps')
+          : (ctrl === 0) ? 'Its sound elements keep to the same element'
+          : ('Its sound elements mix ' + gen + ' generating and ' + ctrl + ' overcoming steps');
+        if (suri) {
+          var suriLeadEn = suri.good === 4 ? 'all 4 numerology grids are favourable' : (suri.good === 0 ? 'none of the 4 numerology grids is favourable' : (suri.good + ' of the 4 numerology grids are favourable'));
+          second = soundClauseEn + ', and ' + suriLeadEn + '.';
+        } else if (c.is_native) {
+          second = soundClauseEn + ', and 4-grid numerology is not calculated for a pure Korean name.';
+        } else {
+          second = soundClauseEn + ', and 4-grid numerology is skipped because the surname Hanja is unconfirmed.';
+        }
+      } else {
+        if (suri) second = suri.good === 4 ? 'All 4 numerology grids are favourable.' : (suri.good === 0 ? 'None of the 4 numerology grids is favourable, so they stay a reference only.' : (suri.good + ' of the 4 numerology grids are favourable.'));
+        else if (c.is_native) second = '4-grid numerology is not calculated for a pure Korean name.';
+        else second = '4-grid numerology is skipped because the surname Hanja is unconfirmed.';
+      }
+      lead = first + ' ' + second;
+    } else {
+      var s1a = (c.is_native || !hanjaInfo.length)
+        ? ('순우리말 ‘' + (c.meaning_ko || c.full_hangul) + '’의 뜻을 담고')
+        : ('한자 ' + chars.join('·') + '(' + huns.join('·') + ')의 뜻을 담고');
+      var s1b;
+      if (!sj || !primary) {
+        s1b = '다섯 오행이 고르게 갖춰져 있습니다';
+      } else if (hanjaHits.length || soundHits.length) {
+        var srcLeadKo = (hanjaHits.length && soundHits.length)
+          ? ('한자 ' + hh + '의 자원오행과 이름 소리(' + shKo + ')의 초성')
+          : (hanjaHits.length ? ('한자 ' + hh + '의 자원오행') : ('이름 소리(' + shKo + ')의 초성'));
+        s1b = '사주에서 부족한 ' + elTag(primary) + ' 기운을 ' + srcLeadKo + '으로 보완했습니다';
+      } else {
+        s1b = '사주에서 부족한 ' + elTag(primary) + ' 기운은 직접 채우지 못했지만, 이름의 다른 요소로 균형을 맞췄습니다';
+      }
+      var s2;
+      if (sound) {
+        var soundStemKo = (ctrl === 0 && gen > 0 && same === 0) ? '음령오행은 상생 흐름을 이루고'
+          : (ctrl === 0 && gen > 0) ? ('음령오행은 상생 ' + gen + '곳, 상비 ' + same + '곳으로 이어지고')
+          : (ctrl === 0) ? '음령오행은 상비로 고르게 이어지고'
+          : ('음령오행은 상생 ' + gen + '곳과 상극 ' + ctrl + '곳이 섞여 있고');
+        if (suri) {
+          var suriLeadKo = suri.good === 4 ? '네 격 모두 길한 수입니다' : (suri.good === 0 ? '길한 수가 적어 참고 지표로만 봅니다' : ('네 격 가운데 ' + suri.good + '격이 길한 수입니다'));
+          s2 = soundStemKo + ', 수리 4격은 ' + suriLeadKo + '.';
+        } else if (c.is_native) {
+          s2 = soundStemKo + ', 수리 4격은 순우리말 이름이라 계산하지 않습니다.';
+        } else {
+          s2 = soundStemKo + ', 수리 4격은 성씨 한자 미확정으로 계산하지 않았습니다.';
+        }
+      } else {
+        if (suri) s2 = (suri.good === 4 ? '수리 4격은 네 격 모두 길한 수입니다.' : (suri.good === 0 ? '수리 4격은 길한 수가 적어 참고 지표로만 봅니다.' : ('수리 4격은 네 격 가운데 ' + suri.good + '격이 길한 수입니다.')));
+        else if (c.is_native) s2 = '수리 4격은 순우리말 이름이라 계산하지 않습니다.';
+        else s2 = '수리 4격은 성씨 한자 미확정으로 계산하지 않았습니다.';
+      }
+      lead = s1a + ', ' + s1b + '. ' + s2;
+    }
+
+    // --- PNG 이름 카드용 데이터
+    var cardChars = [];
+    if (c.is_native) {
+      var refText = lang === 'en'
+        ? ('Pure Korean' + (c.meaning_en ? ' · "' + c.meaning_en + '"' : ''))
+        : (c.meaning_ko ? '순우리말 · ‘' + c.meaning_ko + '’' : '순우리말');
+      cardChars.push({ char: c.hint_char || '', text: refText });
+    } else {
+      hanjaInfo.forEach(function (h, idx) {
+        var syl = given[idx] || '';
+        var rd = firstReadingFor(h, syl);
+        var bits = [];
+        if (lang === 'en') {
+          var rdEn = rd ? lowerFirst(romSyllable(rd)) : '';
+          bits.push(shortMeaningEn(h.meaning_en) + (rdEn ? ' (' + rdEn + ')' : ''));
+          if (h.element) bits.push(elTag(h.element));
+          if (h.strokes && h.strokes.won != null) bits.push('won-stroke ' + h.strokes.won);
+        } else {
+          bits.push((h.hun || '') + (rd ? ' ' + rd : ''));
+          if (h.element) bits.push(elTag(h.element));
+          if (h.strokes && h.strokes.won != null) bits.push('원획 ' + h.strokes.won + '획');
+        }
+        cardChars.push({ char: h.char, text: bits.join(' · ') });
+      });
+    }
+    var cardSummary = [];
+    if (lang === 'en') {
+      if (sj && primary) {
+        var supEn = (hh && shEn) ? ('Hanja ' + hh + ' + sounds ' + shEn + ' supply') : hh ? ('Hanja ' + hh + ' supply') : shEn ? ('sounds ' + shEn + ' supply') : 'no direct supply';
+        var sajuLineEn = 'Saju · lacks ' + elTag(primary) + ' → ' + supEn;
+        if (exc.length) sajuLineEn += ' · avoids ' + exc.map(function (e) { return EL_HANJA[e]; }).join('/');
+        cardSummary.push(sajuLineEn);
+      } else {
+        cardSummary.push('Saju · five elements fairly even');
+      }
+      if (sound) {
+        var chainEn = sound.sylls.map(function (s, i) { return romSyllable(s) + ' (' + EL_EN[sound.els[i]] + ')'; }).join(' → ');
+        var relEn = (ctrl === 0 && gen > 0 && same === 0) ? 'generating' : (ctrl === 0 && gen > 0) ? (gen + ' generating, ' + same + ' same') : (ctrl === 0) ? 'same element' : (gen + ' generating, ' + ctrl + ' overcoming');
+        cardSummary.push('Sound · ' + chainEn + ' — ' + relEn);
+      }
+      if (suri) cardSummary.push('Numerology · ' + suri.good + '/4 good (' + [suri.nums.won, suri.nums.hyeong, suri.nums.i, suri.nums.jeong].join('·') + ')');
+      else cardSummary.push(c.is_native ? 'Numerology · not calculated (pure Korean)' : 'Numerology · skipped (surname Hanja unconfirmed)');
+    } else {
+      if (sj && primary) {
+        var supKo = (hh && shKo) ? ('한자 ' + hh + ' + 소리 ' + shKo + ' 보완') : hh ? ('한자 ' + hh + ' 보완') : shKo ? ('소리 ' + shKo + ' 보완') : '직접 보완 없음';
+        var sajuLineKo = '사주 · 부족 ' + elTag(primary) + ' → ' + supKo;
+        if (exc.length) sajuLineKo += ' · 과다 ' + exc.map(function (e) { return EL_HANJA[e]; }).join('·') + ' 회피';
+        cardSummary.push(sajuLineKo);
+      } else {
+        cardSummary.push('사주 · 오행 고른 분포');
+      }
+      if (sound) {
+        var chainKo = sound.sylls.map(function (s, i) { return s + '(' + EL_HANJA[sound.els[i]] + ')'; }).join('→');
+        var relKo = (ctrl === 0 && gen > 0 && same === 0) ? '상생' : (ctrl === 0 && gen > 0) ? ('상생 ' + gen + '·상비 ' + same) : (ctrl === 0) ? '상비' : ('상생 ' + gen + '·상극 ' + ctrl);
+        cardSummary.push('음령 · ' + chainKo + ' ' + relKo);
+      }
+      if (suri) cardSummary.push('수리 · ' + suri.parts.join(' · '));
+      else cardSummary.push(c.is_native ? '수리 · 순우리말이라 계산하지 않음' : '수리 · 성씨 한자 미확정으로 제외');
+    }
+
+    return {
+      lead: lead, meaning: meaningSentence, saju: sajuSentence, sound: soundSentence, suri: suriSentence,
+      meaningLead: meaningLead, cardChars: cardChars, cardSummary: cardSummary
+    };
   }
 
   /* ------------------------------------------------------------------ static i18n */
@@ -1252,6 +1772,44 @@
     if (saju.month_term.at) termParts.push(esc(saju.month_term.at) + ' KST');
     if (termParts.length) out.push('<p class="term-line"><b>' + esc(t('res.term')) + '</b> · ' + termParts.join(' · ') + '</p>');
 
+    // Day master (일간) and season of birth (월지) readings
+    var dayStem = saju.pillars && saju.pillars.day ? saju.pillars.day.charAt(0) : '';
+    var monthBranch = saju.pillars && saju.pillars.month ? saju.pillars.month.charAt(1) : '';
+    var dmDef = DAY_MASTER[dayStem] || null;
+    var seasonKey = SEASON_OF_BRANCH[monthBranch] || null;
+    if (dmDef || seasonKey) {
+      out.push('<div class="saju-panels">');
+      if (dmDef) {
+        var dml = dmDef[lang] || dmDef.ko;
+        var dmEl = GAN_EL[dayStem] || dmDef.el;
+        var dmBadge = lang === 'en'
+          ? (dmDef.rom + ' · ' + dmDef.yy + ' ' + EL_EN[dmEl])
+          : (dayStem + ' · ' + EL_HANJA[dmEl] + '(' + EL_KO[dmEl] + ')');
+        out.push('<div class="saju-panel saju-daymaster">' +
+          '<div class="saju-panel-head"><span class="panel-kicker">' + esc(t('res.saju.daymaster')) + '</span><span class="panel-badge">' + esc(dmBadge) + '</span></div>' +
+          '<div class="dm-main"><span class="dm-glyph el-' + esc(dmEl) + '" aria-hidden="true">' + esc(dayStem) + '</span>' +
+          '<div class="dm-text"><p class="dm-image">' + esc(dml.image) + '</p>' +
+          '<p class="dm-desc">' + esc(dml.desc) + '</p></div></div>' +
+          '<p class="dm-strength"><b>' + esc(t('res.saju.strength')) + '</b> · ' + esc(dml.strength) + '</p>' +
+          '</div>');
+      }
+      if (seasonKey) {
+        var sl = SEASON_LINE[seasonKey][lang] || SEASON_LINE[seasonKey].ko;
+        var seasonName = SEASON_NAME[seasonKey][lang] || SEASON_NAME[seasonKey].ko;
+        var monthLabel = lang === 'en'
+          ? (saju.month_term.month_en || '')
+          : ((saju.month_term.month || '') + (monthBranch ? '(' + monthBranch + '月)' : ''));
+        var seasonBadge = monthLabel ? (seasonName + ' · ' + monthLabel) : seasonName;
+        var branchEl = JI_EL[monthBranch] || saju.month_branch_element || '';
+        out.push('<div class="saju-panel saju-season">' +
+          '<div class="saju-panel-head"><span class="panel-kicker">' + esc(t('res.saju.season')) + '</span><span class="panel-badge">' + esc(seasonBadge) + '</span></div>' +
+          '<div class="dm-main"><span class="dm-glyph el-' + esc(branchEl) + '" aria-hidden="true">' + esc(monthBranch) + '</span>' +
+          '<div class="dm-text"><p class="season-line">' + esc(sl) + '</p></div></div>' +
+          '</div>');
+      }
+      out.push('</div>');
+    }
+
     out.push('<div class="el-bars" role="list">');
     ELEMENTS.forEach(function (e) {
       var ratio = Math.max(0, Math.min(1, Number(saju.ratios[e]) || 0));
@@ -1271,6 +1829,8 @@
     out.push('<span class="chip chip--exc">' + esc(t('res.excess')) + ': ' + esc(excTxt) + '</span>');
     out.push('</div>');
 
+    out.push(buildBalancePanel(saju));
+
     var strength = lang === 'en' ? (saju.strength_note_en || '') : saju.strength_note;
     if (strength) out.push('<p class="saju-strength"><b>' + esc(t('res.strength')) + '</b> · ' + esc(strength) + '</p>');
 
@@ -1279,7 +1839,8 @@
       out.push('<ul class="notes">' + notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>');
     }
     var sajuNote = lang === 'en' ? (saju.note_en || '') : saju.note;
-    if (sajuNote) out.push('<p class="tiny">' + esc(sajuNote) + '</p>');
+    if (!sajuNote) sajuNote = t('res.saju_note');
+    if (sajuNote) out.push('<p class="tiny saju-note">' + esc(sajuNote) + '</p>');
     out.push('</section>');
     return out.join('');
   }
@@ -1684,6 +2245,18 @@
     }
     out.push('</div></div>');
 
+    // 종합 이름 해설 — 한눈에 읽는 글자 뜻·사주 보완·음령오행·수리 4격 요약
+    var read = buildNameReading(c);
+    out.push('<div class="name-reading">');
+    out.push('<p class="sub-head">' + esc(t('res.reading')) + '</p>');
+    out.push('<p class="reading-lead">' + esc(read.lead) + '</p>');
+    out.push('<ul class="reading-list">');
+    out.push('<li><span class="rd-key">' + esc(t('res.reading.meaning')) + '</span><span class="rd-val">' + esc(read.meaning) + '</span></li>');
+    out.push('<li><span class="rd-key">' + esc(t('res.reading.saju')) + '</span><span class="rd-val">' + esc(read.saju) + '</span></li>');
+    if (read.sound) out.push('<li><span class="rd-key">' + esc(t('res.reading.sound')) + '</span><span class="rd-val">' + esc(read.sound) + '</span></li>');
+    out.push('<li><span class="rd-key">' + esc(t('res.reading.suri')) + '</span><span class="rd-val">' + esc(read.suri) + '</span></li>');
+    out.push('</ul></div>');
+
     // Hanja details
     if (c.is_native) {
       var nchip = '';
@@ -1756,10 +2329,13 @@
     ctx.restore();
   }
   function makeNameCard(c) {
-    var W = 1080, H = 1350;
+    var W = 1080, H = 1700;
     var canvas = document.createElement('canvas');
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext('2d');
+    var lang = state.lang;
+    // ① 글자별 한자 풀이, ② 사주·음령·수리 요약, ③ 종합 이름 해설
+    var read = buildNameReading(c);
     ctx.fillStyle = '#f6f1e8'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(34,28,23,.05)';
     for (var x = 30; x < W; x += 44) for (var y = 30; y < H; y += 44) { ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill(); }
@@ -1768,28 +2344,71 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = '#97271f';
     ctx.font = '600 34px sans-serif';
-    ctx.fillText(state.lang === 'en' ? "WHAT'S YOUR KOREAN NAME?" : '내 한국 이름', W / 2, 190);
+    ctx.fillText(lang === 'en' ? "WHAT'S YOUR KOREAN NAME?" : '내 한국 이름', W / 2, 150);
     ctx.fillStyle = '#221c17';
     ctx.font = '700 190px serif';
-    ctx.fillText(c.full_hangul, W / 2, 470);
+    ctx.fillText(c.full_hangul, W / 2, 400);
     if (!c.is_native && c.full_hanja) {
       // A leading '?' stays as a visible placeholder for the unconfirmed
       // surname Hanja on the card text; the seal stamp (buildSealChars) omits it.
-      ctx.font = '700 92px serif'; ctx.fillStyle = '#574d43';
-      ctx.fillText(c.full_hanja.split('').join(' '), W / 2, 620);
+      ctx.font = '700 84px serif'; ctx.fillStyle = '#574d43';
+      ctx.fillText(c.full_hanja.split('').join(' '), W / 2, 520);
     }
-    ctx.font = '600 52px sans-serif'; ctx.fillStyle = '#8b8073';
-    ctx.fillText(c.romanized, W / 2, 720);
-    ctx.font = '700 46px serif'; ctx.fillStyle = '#97271f';
-    ctx.fillText(fmtScore(c.score) + ' / ' + (c.score_max || 100), W / 2, 790);
-    var reasons = (state.lang === 'en' ? (c.reasons_en || []) : c.reasons) || [];
-    if (reasons.length) {
-      ctx.font = '400 36px sans-serif'; ctx.fillStyle = '#574d43';
-      wrapText(ctx, reasons[0], W / 2 - 90, 848, W - 430, 50, 3);
-    }
-    drawSealOnCard(ctx, c, W - 210, H - 290, 200);
-    ctx.font = '500 34px sans-serif'; ctx.fillStyle = '#8b8073';
-    ctx.fillText('K-Name Studio · ' + SITE_URL.replace('https://', ''), W / 2, H - 120);
+    ctx.font = '600 48px sans-serif'; ctx.fillStyle = '#8b8073';
+    ctx.fillText(c.romanized, W / 2, 600);
+    ctx.font = '700 42px serif'; ctx.fillStyle = '#97271f';
+    ctx.fillText(fmtScore(c.score) + ' / ' + (c.score_max || 100), W / 2, 660);
+
+    // divider between the header block and the readings
+    ctx.strokeStyle = '#e3d9ca'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(90, 700); ctx.lineTo(W - 90, 700); ctx.stroke();
+
+    // ① character-by-character Hanja reading (hun-eum · element · won strokes)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#97271f'; ctx.font = '700 24px sans-serif';
+    ctx.fillText(lang === 'en' ? 'CHARACTER MEANINGS' : '글자 풀이', 90, 752);
+    var rowY = 806;
+    (read ? read.cardChars : []).forEach(function (row) {
+      ctx.font = '700 54px serif';
+      var cw = row.char ? ctx.measureText(row.char).width : 0;
+      ctx.font = '400 29px sans-serif';
+      var tw = ctx.measureText(row.text).width;
+      var gap = row.char ? 22 : 0;
+      var total = cw + gap + tw;
+      var sx = Math.max(90, (W - total) / 2);
+      if (row.char) {
+        ctx.fillStyle = '#221c17'; ctx.font = '700 54px serif';
+        ctx.fillText(row.char, sx, rowY);
+      }
+      ctx.fillStyle = '#574d43'; ctx.font = '400 29px sans-serif';
+      ctx.fillText(row.text, sx + cw + gap, rowY - 4);
+      rowY += 72;
+    });
+
+    // ② saju · sound elements · numerology summary
+    ctx.fillStyle = '#97271f'; ctx.font = '700 24px sans-serif';
+    ctx.fillText(lang === 'en' ? 'SAJU · SOUND · NUMEROLOGY' : '사주 · 음령 · 수리', 90, 952);
+    ctx.fillStyle = '#574d43'; ctx.font = '400 25px sans-serif';
+    var y2 = 1004;
+    (read ? read.cardSummary : []).slice(0, 3).forEach(function (line) {
+      var n = wrapText(ctx, line, 90, y2, W - 180, 38, 2);
+      y2 += 38 * Math.max(1, n) + 6;
+    });
+
+    // ③ overall name reading — kept clear of the seal at the bottom right
+    var cLabelY = Math.max(1152, y2 + 24);
+    ctx.fillStyle = '#97271f'; ctx.font = '700 24px sans-serif';
+    ctx.fillText(lang === 'en' ? 'NAME READING' : '종합 이름 해설', 90, cLabelY);
+    ctx.fillStyle = '#574d43'; ctx.font = '400 30px sans-serif';
+    var bodyY = cLabelY + 52;
+    var sealTop = H - 200 - 210 / 2;
+    var room = Math.max(1, Math.floor((sealTop - 12 - bodyY) / 44) + 1);
+    if (read) wrapText(ctx, read.lead, 90, bodyY, W - 180, 44, Math.min(5, room));
+
+    drawSealOnCard(ctx, c, W - 170, H - 200, 210);
+    ctx.textAlign = 'center';
+    ctx.font = '500 30px sans-serif'; ctx.fillStyle = '#8b8073';
+    ctx.fillText('K-Name Studio · ' + SITE_URL.replace('https://', ''), W / 2, H - 58);
     return canvas;
   }
   function wrapText(ctx, text, cx, y, maxW, lh, maxLines) {
@@ -1799,7 +2418,9 @@
       if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
     });
     if (line) lines.push(line);
-    lines.slice(0, maxLines).forEach(function (l, i) { ctx.fillText(l, cx, y + i * lh); });
+    var drawn = lines.slice(0, maxLines);
+    drawn.forEach(function (l, i) { ctx.fillText(l, cx, y + i * lh); });
+    return drawn.length;
   }
   function triggerPngDownload(canvas, filename) {
     function clickUrl(url) {

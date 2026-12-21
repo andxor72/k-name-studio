@@ -119,8 +119,8 @@ def check(cond, label):
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
 with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
     index_html = f.read()
-check(index_html.count('?v=0.1.11') >= 4 and '?v=0.1.10' not in index_html and '?v=0.1.9' not in index_html,
-      'index.html: asset version query bumped to v=0.1.11')
+check(index_html.count('?v=0.1.12') >= 4 and '?v=0.1.11' not in index_html and '?v=0.1.10' not in index_html,
+      'index.html: asset version query bumped to v=0.1.12')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
@@ -355,16 +355,49 @@ check(n2[0] == ''.join(pv2['chars'][:3]) and pv2['chars'][-1] == '인' and pv2['
 
 # Save name card uses the selected (rank 2) candidate
 click_action('save-card')
-card_texts = json.loads(ctx.eval(
-    "JSON.stringify(window.__knameLastCard && window.__knameLastCard._ctx ? window.__knameLastCard._ctx._texts : [])"))
+card_info = json.loads(ctx.eval(
+    "JSON.stringify(window.__knameLastCard && window.__knameLastCard._ctx ? {w: window.__knameLastCard.width, h: window.__knameLastCard.height,"
+    " texts: window.__knameLastCard._ctx._texts, pos: window.__knameLastCard._ctx._textPos} : null)"))
+card_texts = card_info['texts']
+card_pos = card_info['pos']
 joined_card = ' '.join(card_texts)
 check(n2[0] in card_texts, 'select: saved card draws rank 2 hangul %s' % n2[0])
 check(' '.join(list(n2[1])) in card_texts, 'select: saved card draws rank 2 hanja %s' % n2[1])
 check(n2[2] + ' / 100' in card_texts, 'select: saved card draws rank 2 score %s' % n2[2])
 rsn = re.search(r'class="reason-list"><li>([^<]+)</li>', cs1[1])
 rsn0 = rsn.group(1) if rsn else ''
-check(bool(rsn0) and rsn0.split()[0] in joined_card, 'select: saved card draws rank 2 reason %r' % rsn0[:24])
+# The old single-line reasons[0] card area is replaced by the richer card
+# reading — make sure rank 2's own content (not rank 1's) landed on the card.
+check(bool(rsn0), 'select: rank 2 card still renders its reason list')
+check('글자 풀이' in card_texts and '종합 이름 해설' in card_texts,
+      'select: rank 2 saved card uses the richer reading layout')
+check(n2[1] in ''.join(card_texts).replace(' ', ''), 'select: saved card carries rank 2 hanja %s' % n2[1])
 check(n1[0] not in card_texts, 'select: saved card is not stuck on rank 1 %s' % n1[0])
+
+# PNG name card layout — ① character readings ② saju/sound/suri summary ③ name reading
+check(card_info['w'] == 1080 and card_info['h'] == 1700,
+      'name card PNG: portrait 1080x1700 canvas (%sx%s)' % (card_info['w'], card_info['h']))
+for needle in ['글자 풀이', '사주 · 음령 · 수리', '종합 이름 해설']:
+    check(needle in card_texts, 'name card PNG: section label drawn: ' + needle)
+check('차풀 다 · 木(목) · 원획 12획' in card_texts and '재주 예 · 木(목) · 원획 21획' in card_texts,
+      'name card PNG: per-char hanja row shows hun-eum, element and won strokes: %r'
+      % [t for t in card_texts if '원획' in t])
+check(any(t.startswith('사주 · 부족 木(목)') for t in card_texts)
+      and any(t.startswith('음령 · 김(木)') for t in card_texts)
+      and any(t.startswith('수리 · 원격') for t in card_texts),
+      'name card PNG: saju / sound / numerology summary lines drawn: %r'
+      % [t for t in card_texts if t.startswith(('사주 ·', '음령 ·', '수리 ·'))])
+check(any('자원오행으로 보완했습니다' in t or '보완했습니다' in t for t in card_texts)
+      and any('네 격 가운데 3격' in t for t in card_texts),
+      'name card PNG: overall name reading paragraph drawn')
+seal_top = 1700 - 200 - 210 / 2
+texts_in_seal_band = [p for p in card_pos if p['y'] > seal_top and p['y'] < 1700 - 58]
+check(len(texts_in_seal_band) == 0,
+      'name card PNG: reading text stays above the seal zone (y <= %s): %r' % (seal_top, texts_in_seal_band[:3]))
+footer_pos = [p for p in card_pos if 'K-Name Studio' in p['t']]
+check(len(footer_pos) == 1 and footer_pos[0]['y'] == 1700 - 58,
+      'name card PNG: footer drawn below the seal: %r' % footer_pos)
+check(len(card_texts) >= 18, 'name card PNG: richer card draws many text lines (%d)' % len(card_texts))
 
 # Copy share text uses the selected (rank 2) candidate
 click_action('copy-share')
@@ -425,6 +458,165 @@ check('이름 카드 저장' not in res_en2 and '공유 문구 복사' not in re
       'select/more EN: no Korean new-control labels in EN results')
 check('is-selected' in cs_en[0] and 'seal-stamp' not in cs_en[1], 'select/more EN: rank 1 selected by default')
 ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+
+# --- saju reading enrichment (일간·오행 균형·계절) and 종합 이름 해설 ---
+
+def saju_card(html):
+    m = re.search(r'<section class="card saju-card">(.*?)</section>', html, re.S)
+    return m.group(1) if m else ''
+
+
+def reading_blocks(html):
+    return re.findall(r'<div class="name-reading">(.*?)</div>', html, re.S)
+
+
+ctx.eval("document.getElementById('sample-btn').listeners.click();")
+saju_ko = saju_card(results_html())
+check('일간 기질' in saju_ko and '壬 · 水(수)' in saju_ko and '바다와 큰 강' in saju_ko
+      and '넓은 바다와 큰 강처럼' in saju_ko and '강점' in saju_ko,
+      'saju KO: day master (일간) panel shows stem, image, temperament and strengths')
+check('태어난 계절' in saju_ko and '여름 · 사월(巳月)' in saju_ko
+      and '여름은 양기가 한껏 오르는 계절' in saju_ko,
+      'saju KO: season panel shows summer · 사월(巳月) and its one-line reading')
+check('오행 균형과 보완 이유' in saju_ko and '가장 왕성한 오행' in saju_ko and '火(화) 39%' in saju_ko
+      and '비어 있는 오행' in saju_ko and '이름에서 1순위로 보완할 오행은' in saju_ko,
+      'saju KO: balance panel summarizes strongest/empty elements and the primary to supplement')
+check('이름에 木(목) 기운을 보태면' in saju_ko and '한자의 자원오행과 이름 첫소리의 음령오행' in saju_ko,
+      'saju KO: balance panel explains why the deficient element is supplemented in the name')
+check('火(화) · 金(금) 기운은 30% 이상으로 과다해' in saju_ko,
+      'saju KO: excess elements are explained')
+check('간이 계산이며 유파에 따라 다를 수 있음. 용신을 확정하지 않음' in saju_ko,
+      'saju KO: simplified-calculation / no-yongsin notice is kept')
+check(saju_ko.index('일간 기질') < saju_ko.index('오행 균형과 보완 이유') < saju_ko.index('일간 참고'),
+      'saju KO: day master + season panels come before the balance panel and strength note')
+
+# all ten heavenly stems render as day masters
+DM_IMAGES = {'甲': '큰 나무', '乙': '덩굴과 화초', '丙': '태양', '丁': '촛불과 등불', '戊': '큰 산과 대지',
+             '己': '기름진 밭', '庚': '무쇠와 칼', '辛': '보석과 진주', '壬': '바다와 큰 강', '癸': '이슬과 샘물'}
+dm_seen = {}
+for day in range(1, 11):
+    ctx.eval("document.getElementById('birth').value='1990-05-%02d'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});" % day)
+    sc = saju_card(results_html())
+    m = re.search(r'class="[^"]*saju-daymaster".*?class="panel-badge">([^<]+)<.*?class="dm-image">([^<]+)<', sc, re.S)
+    if m:
+        dm_seen[m.group(1)] = m.group(2)
+check(len(dm_seen) == 10 and all(any(k.startswith(stem + ' · ') for k in dm_seen) for stem in DM_IMAGES),
+      'saju KO: all 10 day masters render as separate panels: %r' % sorted(dm_seen.keys()))
+for stem, img in DM_IMAGES.items():
+    hit = [v for k, v in dm_seen.items() if k.startswith(stem + ' · ')]
+    check(hit == [img], 'saju KO: day master %s shows image %r (got %r)' % (stem, img, hit))
+
+# four seasons by month branch (寅卯辰 봄 · 巳午未 여름 · 申酉戌 가을 · 亥子丑 겨울)
+for b, sname, mlabel, phrase in [
+        ('1995-03-12', '봄', '묘월(卯月)', '봄은 싹이 트고 자라는 계절'),
+        ('1990-05-17', '여름', '사월(巳月)', '여름은 양기가 한껏 오르는 계절'),
+        ('1990-10-10', '가을', '술월(戌月)', '가을은 거두어들이고 정리하는 계절'),
+        ('1990-12-20', '겨울', '자월(子月)', '겨울은 감추고 저장하는 계절')]:
+    ctx.eval("document.getElementById('birth').value='%s'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});" % b)
+    sc = saju_card(results_html())
+    m = re.search(r'class="[^"]*saju-season".*?class="panel-badge">([^<]+)<', sc, re.S)
+    badge = m.group(1) if m else ''
+    check(sname in badge and mlabel in badge and phrase in sc,
+          'saju KO: %s -> season %r with its one-line reading' % (b, badge))
+
+# back to the ko sample for the name-reading checks
+ctx.eval("document.getElementById('sample-btn').listeners.click();")
+res_rd = results_html()
+rd_blocks = reading_blocks(res_rd)
+check(len(rd_blocks) == 5, 'name reading KO: every shown candidate has a 종합 이름 해설 block (got %d)' % len(rd_blocks))
+rd0 = rd_blocks[0] if rd_blocks else ''
+for needle in ['종합 이름 해설', '글자 뜻', '사주 보완', '음령오행', '수리 4격']:
+    check(needle in rd0, 'name reading KO: block contains ' + needle)
+check('한자 茶·蓮(차풀·연밥)의 뜻을 담고' in rd0
+      and '사주에서 부족한 木(목) 기운을 한자 茶·蓮의 자원오행으로 보완했습니다' in rd0
+      and '음령오행은 상생 흐름을 이루고' in rd0
+      and '수리 4격은 네 격 가운데 3격이 길한 수입니다' in rd0,
+      'name reading KO: lead sentence joins character meaning, saju supplement, sound flow and numerology')
+check('茶(차풀 다) + 蓮(연밥 련)' in rd0 and '차풀' in rd0 and '연밥' in rd0,
+      'name reading KO: character row combines hun-eum per Hanja')
+check('사주에서 부족한 木(목) 기운을 한자 茶·蓮의 자원오행으로 보완합니다' in rd0
+      and '점수에서는 감점으로 다룹니다' in rd0,
+      'name reading KO: saju row explains the supplement and excess penalty')
+check('김(木) → 다(火) → 연(土)' in rd0 and '모두 상생으로 이어지는 흐름입니다' in rd0,
+      'name reading KO: sound row shows the syllable chain and relationship')
+check('원격 29 길' in rd0 and '형격 20 흉' in rd0 and '이격 25 길' in rd0 and '정격 37 길' in rd0,
+      'name reading KO: numerology row lists all four grids with grades')
+check(rd0 in results_html().split('한자 풀이')[0], 'name reading KO: reading block comes before the Hanja chips detail')
+
+# Pure Korean name reading is natural (no Hanja, no 4-grid numerology)
+ctx.eval("document.getElementById('script').value='native'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+rd_nat = reading_blocks(results_html())[0]
+check('순우리말 ‘다복이 오는’의 뜻을 담고' in rd_nat and '뜻 참고 글자 福' in rd_nat,
+      'name reading KO: pure Korean name explains its native meaning and hint character')
+check('순우리말 이름이라 수리 4격은 한자 획수로 계산하지 않습니다' in rd_nat and '원격' not in rd_nat,
+      'name reading KO: pure Korean name skips 4-grid numerology')
+ctx.eval("document.getElementById('script').value='any';")
+
+# Ambiguous surname Hanja: suri summary explains why it is skipped
+ctx.eval("document.getElementById('surname').value='정'; document.getElementById('hanja').value='';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+rd_amb = reading_blocks(results_html())[0]
+check('성씨 한자·획수가 확정되지 않아 수리 4격은 계산하지 않았습니다' in rd_amb,
+      'name reading KO: unconfirmed surname Hanja explains skipped numerology')
+ctx.eval("document.getElementById('surname').value='김';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+
+# EN: saju enrichment and name reading have zero Hangul
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+res_rd_en = results_html()
+saju_en = saju_card(res_rd_en)
+rd_en = reading_blocks(res_rd_en)[0] if reading_blocks(res_rd_en) else ''
+check(not has_hangul(saju_en), 'saju EN: saju card has no Hangul')
+for needle in ['Day master', 'Im · Yang Water', 'ocean and great river', 'Strengths',
+               'Season of birth', 'Summer · Sa (snake) month', 'Summer is when yang energy peaks',
+               'Element balance &amp; why', 'Strongest:', 'Fire (火) 39%', 'Empty: <b>Wood (木)</b>',
+               'the first element to supplement in the name is <b>Wood (木)</b>',
+               'Adding Wood (木) energy through the name', '30% or more (excess)',
+               'Simplified calculation; schools may differ. No yongsin (useful god) is determined']:
+    check(needle in saju_en, 'saju EN: saju card contains ' + needle)
+check(len(rd_en) > 100 and not has_hangul(rd_en), 'name reading EN: block has no Hangul')
+for needle in ['Name reading', 'Characters', 'Saju balance', 'Sound elements', 'Numerology',
+               'The name carries the meanings of 茶·蓮 (tea, lotus, water lily)',
+               'supplies the saju’s lacking Wood (木)',
+               '茶 (tea, da) + 蓮 (lotus, water lily, ryeon)',
+               'Gim (Wood) → Da (Fire) → Yeon (Earth)',
+               'Won 29 good · Hyeong 20 caution · I 25 good · Jeong 37 good — 3 of the 4 grids are favourable.']:
+    check(needle in rd_en, 'name reading EN: block contains ' + needle)
+
+# EN PNG name card: same rich sections, no Hangul
+click_action('save-card')
+card_en = json.loads(ctx.eval(
+    "JSON.stringify(window.__knameLastCard ? {w: window.__knameLastCard.width, h: window.__knameLastCard.height,"
+    " texts: window.__knameLastCard._ctx._texts, pos: window.__knameLastCard._ctx._textPos} : null)"))
+en_texts = card_en['texts'] if card_en else []
+check(bool(card_en) and card_en['w'] == 1080 and card_en['h'] == 1700, 'name card EN: 1080x1700 canvas')
+en_joined = ' '.join(en_texts)
+# The Hangul name itself and the Hanja seal text are intentional; no other Hangul leaks.
+en_hangul = [t for t in en_texts if has_hangul(t) and t not in ('김다연',)]
+check(not en_hangul, 'name card EN: no Hangul drawn except the name itself: %r' % en_hangul[:3])
+for needle in ['CHARACTER MEANINGS', 'SAJU · SOUND · NUMEROLOGY', 'NAME READING',
+               'tea (da) · Wood (木) · won-stroke 12',
+               'Saju · lacks Wood (木) → Hanja 茶·蓮 supply · avoids 火/金',
+               'Sound · Gim (Wood) → Da (Fire) → Yeon (Earth) — generating',
+               'Numerology · 3/4 good (29·20·25·37)']:
+    check(needle in en_joined, 'name card EN: draws ' + needle)
+check('The name carries the meanings of 茶·蓮' in en_joined,
+      'name card EN: overall name reading paragraph drawn')
+seal_top_en = 1700 - 200 - 210 / 2
+texts_in_band_en = [p for p in card_en['pos'] if p['y'] > seal_top_en and p['y'] < 1700 - 58]
+check(len(texts_in_band_en) == 0 and len(en_texts) >= 18,
+      'name card EN: no text overlaps the seal zone and reading lines are drawn: %r' % texts_in_band_en[:2])
+
+# EN pure Korean reading: no Hangul, explains native meaning and skipped numerology
+ctx.eval("document.getElementById('script').value='native'; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+rd_nat_en = reading_blocks(results_html())[0]
+check(len(rd_nat_en) > 100 and not has_hangul(rd_nat_en), 'name reading EN: pure Korean block has no Hangul')
+check('The name is a pure Korean word' in rd_nat_en and 'all good fortune comes' in rd_nat_en
+      and 'not calculated for a pure Korean name' in rd_nat_en,
+      'name reading EN: pure Korean name explained naturally')
+ctx.eval("document.getElementById('script').value='any'; document.getElementById('lang-toggle').listeners.click();")
+ctx.eval("document.getElementById('sample-btn').listeners.click();")
+check(ctx.eval('document.documentElement.lang') == 'ko' and card_count() == 5, 'saju/reading tests: restored to KO sample')
 
 # --- Korean seal stamp studio (한글도장 스타일 · 도장 꾸미기) ---
 
