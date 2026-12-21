@@ -1,6 +1,6 @@
 # K-Name Studio — k-name-skill live demo
 
-무료 라이브 데모: **https://andxor72.github.io/k-name-studio/**
+무료 라이브 데모: **https://kname.chorokong.com/** (사주 스튜디오: https://saju.chorokong.com/)
 
 한국 이름 추천 엔진 **k-name-skill v0.1.0**의 4개의 뼈대 알고리즘을 순수 자바스크립트로 옮긴 정적 웹 데모입니다.
 외부 서버·API 키·계정·저장·추적이 없으며, 모든 계산은 방문자의 브라우저 안에서만 실행됩니다.

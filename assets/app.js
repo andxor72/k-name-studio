@@ -31,6 +31,8 @@
       'banner.sub': 'k-name-skill 오픈소스 공개 준비 중',
       'brand.tag': '한국 이름 스튜디오 · 무료 라이브 데모',
       'nav.how': '엔진 구조',
+      'nav.saju': '사주 스튜디오',
+      'nav.saju.title': '사주 스튜디오로 이동 (새 창)',
       'hero.kicker': 'k-name-skill 라이브 데모',
       'hero.title': '이름에는 계산이 있습니다.',
       'hero.sub': '사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격까지. k-name-skill의 4개의 뼈대 엔진이 브라우저 안에서 그대로 돌아가 한국 이름을 추천합니다.',
@@ -126,6 +128,7 @@
       'how.license': 'k-name-skill은 개인·연구·교육 목적에 무료이고, 상업 사이트·SaaS·API에는 사전 서면 계약이 필요합니다. 저장소는 오픈소스 공개 준비 중입니다.',
 
       'footer.tag': 'k-name-skill 라이브 데모',
+      'footer.saju': '사주 스튜디오 — 사주풀이 · 내 이름 진단 · 2027 운세 보기',
       'footer.privacy': '모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정·저장 없음.',
       'footer.disclaimer': E.engine.DISCLAIMER_KO,
 
@@ -265,6 +268,8 @@
       'banner.sub': 'k-name-skill open-source release in preparation',
       'brand.tag': 'Korean Name Studio · free live demo',
       'nav.how': 'How it works',
+      'nav.saju': 'Saju Studio',
+      'nav.saju.title': 'Open Saju Studio (new tab)',
       'hero.kicker': 'k-name-skill live demo',
       'hero.title': 'Every Korean name has a calculation.',
       'hero.sub': 'Birth-date five elements, Korean sound-element harmony, English phonetic echo, inmyeong-yong Hanja and 4-grid numerology — the four-pillar engine of k-name-skill runs right here in your browser to recommend Korean names.',
@@ -360,6 +365,7 @@
       'how.license': 'k-name-skill is free for personal, research and educational use; commercial websites, SaaS and APIs require a prior written agreement. The skill repository is being prepared for open-source release.',
 
       'footer.tag': 'k-name-skill live demo',
+      'footer.saju': 'Saju Studio — saju reading, name check, 2027 fortune',
       'footer.privacy': 'Everything runs inside your browser. No server calls, no account, nothing stored.',
       'footer.disclaimer': E.engine.DISCLAIMER_EN,
 

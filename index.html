@@ -9,17 +9,17 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="What's your Korean name? — K-Name Studio">
 <meta property="og:description" content="이름과 생일만 넣으면 사주 오행·음령오행·한자까지 계산해 한국 이름을 추천합니다. 무료 라이브 데모, 계산은 브라우저 안에서만.">
-<meta property="og:image" content="https://andxor72.github.io/k-name-studio/assets/og-card.png">
-<meta property="og:url" content="https://andxor72.github.io/k-name-studio/">
+<meta property="og:image" content="https://kname.chorokong.com/assets/og-card.png">
+<meta property="og:url" content="https://kname.chorokong.com/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="What's your Korean name? — K-Name Studio">
 <meta name="twitter:description" content="Add your name and birthday, get a Korean name — with the reasoning shown. Free live demo.">
-<meta name="twitter:image" content="https://andxor72.github.io/k-name-studio/assets/og-card.png">
+<meta name="twitter:image" content="https://kname.chorokong.com/assets/og-card.png">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700;900&family=Song+Myung&family=Nanum+Brush+Script&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=0.1.14">
+<link rel="stylesheet" href="assets/style.css?v=0.1.15">
 </head>
 <body>
 <a class="skip-link" href="#main" data-i18n="a11y.skip">본문으로 건너뛰기</a>
@@ -45,6 +45,7 @@
     </a>
     <nav class="header-nav" aria-label="메뉴" data-i18n-aria="a11y.nav">
       <a class="nav-link" href="#how" data-i18n="nav.how">엔진 구조</a>
+      <a class="nav-link nav-link--saju" href="https://saju.chorokong.com/" target="_blank" rel="noopener" data-i18n="nav.saju" data-i18n-title="nav.saju.title" title="사주 스튜디오로 이동 (새 창)">사주 스튜디오</a>
       <button id="lang-toggle" class="lang-toggle" type="button" aria-label="언어 전환" data-i18n-aria="a11y.lang">
         <span class="lang-ko" data-i18n="a11y.lang.ko">한국어</span>
         <span class="lang-en">EN</span>
@@ -278,6 +279,7 @@
 <footer class="site-footer">
   <div class="wrap footer-inner">
     <p class="footer-brand"><span class="seal-mark seal-mark--small" aria-hidden="true">名</span> K-Name Studio <span class="footer-sep">·</span> <span data-i18n="footer.tag">k-name-skill 라이브 데모</span></p>
+    <p id="footer-saju" class="footer-saju"><a href="https://saju.chorokong.com/" target="_blank" rel="noopener" data-i18n="footer.saju" data-i18n-title="nav.saju.title" title="사주 스튜디오로 이동 (새 창)">사주 스튜디오 — 사주풀이 · 내 이름 진단 · 2027 운세 보기</a></p>
     <p data-i18n="footer.privacy">모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정·저장 없음.</p>
     <p data-i18n="footer.disclaimer">이 도구는 한국어 이름과 전통 성명학 요소를 문화적으로 안내하는 참고 도구입니다. 작명·개명·운세 판단의 전문 조언이 아닙니다. 수리·오행 해석은 유파에 따라 다릅니다.</p>
   </div>
@@ -287,8 +289,8 @@
   <p class="noscript">This demo calculates in JavaScript. Please enable JavaScript in your browser.<br>이 데모는 JavaScript로 계산됩니다. 브라우저에서 JavaScript를 켜 주세요.</p>
 </noscript>
 
-<script src="assets/data.js?v=0.1.14"></script>
-<script src="assets/engine.js?v=0.1.14"></script>
-<script src="assets/app.js?v=0.1.14"></script>
+<script src="assets/data.js?v=0.1.15"></script>
+<script src="assets/engine.js?v=0.1.15"></script>
+<script src="assets/app.js?v=0.1.15"></script>
 </body>
 </html>

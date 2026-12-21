@@ -119,10 +119,28 @@ def check(cond, label):
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
 with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
     index_html = f.read()
-check(index_html.count('?v=0.1.14') >= 4 and '?v=0.1.13' not in index_html and '?v=0.1.12' not in index_html,
-      'index.html: asset version query bumped to v=0.1.14')
+check(index_html.count('?v=0.1.15') >= 4 and '?v=0.1.14' not in index_html and '?v=0.1.13' not in index_html,
+      'index.html: asset version query bumped to v=0.1.15')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
+
+# Saju Studio shortcut (v0.1.15)
+check(index_html.count('href="https://saju.chorokong.com/"') == 2,
+      'index.html: Saju Studio link present in header and footer')
+check(index_html.count('target="_blank" rel="noopener"') == 2,
+      'index.html: Saju Studio links open in a new tab with rel=noopener')
+check('data-i18n="nav.saju"' in index_html and 'data-i18n="footer.saju"' in index_html,
+      'index.html: Saju Studio links carry i18n keys')
+check('andxor72.github.io' not in index_html
+      and '<meta property="og:url" content="https://kname.chorokong.com/">' in index_html
+      and index_html.count('https://kname.chorokong.com/assets/og-card.png') == 2,
+      'index.html: og:url and og/twitter images point to kname.chorokong.com')
+with open(os.path.join(SITE, 'assets', 'app.js'), encoding='utf-8') as f:
+    app_js = f.read()
+for needle in ["'nav.saju': '사주 스튜디오'", "'nav.saju': 'Saju Studio'",
+               "'footer.saju': '사주 스튜디오", "'footer.saju': 'Saju Studio",
+               "'nav.saju.title': '사주 스튜디오로 이동 (새 창)'", "'nav.saju.title': 'Open Saju Studio (new tab)'"]:
+    check(needle in app_js, 'app.js: i18n entry ' + needle)
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
 check('인명용 한자 533' in ctx.eval("document.getElementById('how-counts').textContent"), 'data counts rendered')
 
