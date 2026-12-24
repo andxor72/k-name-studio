@@ -2,8 +2,10 @@
 
 무료 라이브 데모: **https://kname.chorokong.com/** (사주 스튜디오: https://saju.chorokong.com/)
 
-한국 이름 추천 엔진 **k-name-skill v0.1.0**의 4개의 뼈대 알고리즘을 순수 자바스크립트로 옮긴 정적 웹 데모입니다.
-외부 서버·API 키·계정·저장·추적이 없으며, 모든 계산은 방문자의 브라우저 안에서만 실행됩니다.
+한국 이름 추천 엔진 **k-name-skill**의 4개의 뼈대 알고리즘을 쓰는 웹 데모입니다.
+계산 엔진은 공개 저장소 밖의 API(Cloudflare Worker)에서 실행되고, 이 저장소는 화면(UI)만 담습니다.
+로그인 없이 **100회까지 무료**로 쓸 수 있고(이 사이트에서 100회, 사주 스튜디오와 따로 셈),
+100회를 다 쓰면 이메일을 넣어 무료 API 키(100회, 두 앱 공용)를 자동 발급받을 수 있습니다.
 
 ## 무엇을 하나요
 
@@ -22,35 +24,41 @@
 3. **음차 음소 + 음령오행** — `sh·ch·th·ph` 같은 다중문자를 음소 단위로 초성 에코하고, 초성의 음령오행 상생/상극을 점수화합니다(연음 반영, 다수설/해례본 선택).
 4. **인명용 한자 + 원형이정 4격** — 인명용 한자 543자 풀에서 뜻·자원오행·톤으로 음절을 조합하고, 순우리말 15개와 검수 이름 141개(글로벌 80 포함)를 함께 제시합니다. 원격·형격·이격·정격을 81수리 표로 낮은 가중치로 참고 점수화합니다.
 
-자세한 항목별 가중치·한계는 데모 페이지의 “4개의 뼈대 엔진” 절과 `assets/engine.js` 머리 주석을 보세요.
+자세한 항목별 가중치·한계는 데모 페이지의 “4개의 뼈대 엔진” 절을 보세요. 엔진·데이터 표는 공개 저장소에 두지 않습니다.
 
 ## 구성
 
 | 경로 | 내용 |
 |---|---|
-| `index.html` | 데모 페이지 (반응형, 한/영 전환) |
-| `assets/engine.js` | k-name-skill v0.1.0 코어의 브라우저 포트 (hangul·ohaeng·saju·suri·phonetics·engine) |
-| `assets/data.js` | k-name-skill `data/` 테이블 번들 (생성 파일, 직접 고치지 않음) |
-| `assets/app.js` | 폼·i18n·결과 렌더링 |
+| `index.html` | 데모 페이지 (반응형, 한/영 전환, 100회 무료 안내·남은 횟수 표시) |
+| `assets/app.js` | 폼·i18n·결과 렌더링·API 호출 (`API_BASE` 상수 하나로 API 주소 지정) |
+| `assets/mock.js` | API 배포 전 로컬 목 응답 (샘플 결과·메타·쿼터·키 발급 흉내, 배포 후 제거) |
 | `assets/style.css` | 스타일 (외부 폰트는 도장 서체용 Google Fonts뿐, 이미지·CDN 없음) |
-| `tools/parity_test.py` | JS 엔진과 Python 레퍼런스 CLI의 출력 일치 검사 (25개 케이스) |
-| `tools/ui_smoke_test.py` | DOM 셰임 기반 UI 스모크 테스트 (ko/global 예시, 언어 전환, 오류 경로) |
+| `tools/ui_smoke_test.py` | DOM 셰임 + fetch 목 기반 UI 스모크 테스트 (ko/global, 돌림자, 도장 꾸미기, 남은 횟수, 429 → 키 발급) |
+
+계산·조회는 API 계약 v1을 따릅니다: `POST /v1/kname/ko`, `POST /v1/kname/global`,
+`GET /v1/kname/meta`(+ `/surnames`, `/surname?q=`, `/hanja?reading=|char=`, `/romanize?s=`),
+`GET /v1/quota?app=kname`, `POST /v1/keys/claim`. 모든 요청에 익명 ID를 `X-Client-Id` 헤더로 보냅니다.
+엔진 출력 일치 검사(`parity_test.py`)는 클라이언트 엔진이 없어져 서버 쪽 검증으로 옮겼습니다.
 
 ### 로컬 실행
 
-`index.html`을 브라우저로 열거나 정적 서버를 띄우면 됩니다.
+`index.html`을 브라우저로 열거나 정적 서버를 띄우면 됩니다. API 배포 전이라
+`assets/app.js`의 `API_BASE`가 빈 문자열이고, 이때는 `assets/mock.js`의 샘플 목 응답으로 동작합니다.
+API 주소가 정해지면 `API_BASE`에 그 주소를 넣고 `assets/mock.js`와 그 `<script>` 태그를 제거하면 됩니다.
 
 ```bash
 python3 -m http.server 8000
 # http://localhost:8000/
 ```
 
-### 레퍼런스와의 일치 검사
+### UI 스모크 테스트
 
-`tools/parity_test.py`는 슬림한 QuickJS(Python `quickjs`)로 `assets/engine.js`를 실행해 `k-name-skill`의 Python CLI 출력(JSON)과 비교합니다. 비교 대상 저장소(`../k-name-skill`)가 있는 환경에서 실행합니다.
+`tools/ui_smoke_test.py`는 슬림한 QuickJS(Python `quickjs`)로 UI를 실행하고,
+`fetch`를 목으로 바꿔 API 계약 흐름(계산·메타·쿼터·키 발급)을 검사합니다.
 
 ```bash
-python3 tools/parity_test.py
+python3 tools/ui_smoke_test.py
 ```
 
 ## 라이선스 · 상업 이용
@@ -61,8 +69,10 @@ python3 tools/parity_test.py
 
 ## 개인정보
 
-- 입력한 생년월일·출생 시각·이름은 브라우저 밖으로 나가지 않습니다. 서버 전송, 계정, 로그인, 저장(localStorage 포함)을 쓰지 않습니다.
-- 페이지 배포(GitHub Pages) 외의 외부 요청은 없습니다.
+- 계산을 위해 입력한 생년월일·출생 시각·이름이 API로 전송되며, 서버에 저장하지 않습니다.
+- 로그인·계정은 없습니다. 이 브라우저의 localStorage에는 익명 ID(무료 횟수 계산용)만 보관하고,
+  발급받은 API 키는 화면 메모리에만 둡니다.
+- 외부 요청은 계산 API와 도장 서체용 Google Fonts뿐입니다.
 
 ## 면책
 

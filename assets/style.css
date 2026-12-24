@@ -576,3 +576,37 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
 .tag--hangryeol {
   background: var(--seal-soft); border-color: #edc6c1; color: var(--seal-dark); font-weight: 700;
 }
+
+/* ------------------------------------------------------------------ quota / key claim */
+
+.quota-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+  margin: 0 0 18px; padding: 12px 16px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--paper-2); box-shadow: var(--shadow);
+}
+.quota-notice { margin: 0; flex: 1 1 320px; font-size: 13.5px; color: var(--ink-2); }
+.quota-remaining {
+  margin: 0; flex: none; padding: 4px 12px; border-radius: 999px;
+  background: var(--seal-soft); color: var(--seal-dark);
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.claim-card { padding: 22px; }
+.claim-desc { margin: 0 0 16px; color: var(--ink-2); }
+.claim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px; }
+.claim-row--key { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line-2); }
+.claim-label { flex: 1 1 100%; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.claim-input {
+  flex: 1 1 240px; min-width: 0; height: 44px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: #fff; color: var(--ink); font: inherit; font-size: 15px;
+}
+.claim-input:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.claim-key-input { font-family: var(--font-mono); font-size: 13px; }
+.claim-submit { flex: none; }
+.claim-key-box {
+  margin: 16px 0 4px; padding: 16px;
+  border: 1px solid #edc6c1; border-radius: var(--radius-sm); background: var(--seal-soft);
+}
+.claim-key-title { margin: 0 0 12px; font-weight: 800; color: var(--seal-dark); }
+.claim-note { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
