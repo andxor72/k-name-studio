@@ -144,6 +144,28 @@ for needle in ["'nav.saju': '사주 스튜디오'", "'nav.saju': 'Saju Studio'",
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
 check('인명용 한자 533' in ctx.eval("document.getElementById('how-counts').textContent"), 'data counts rendered')
 
+# P0-1 static checks (SEO pages, Issue #11)
+import json as _json, os as _os
+_root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+def _read(rel):
+    with open(_os.path.join(_root, rel), encoding='utf-8') as f: return f.read()
+_idx = _read('index.html')
+check('rel="canonical" href="https://kname.chorokong.com/"' in _idx, 'P0-1: canonical present')
+check('hreflang="ko"' in _idx and 'hreflang="x-default"' in _idx and 'hreflang="en"' not in _idx,
+      'P0-1: hreflang ko + x-default only')
+_ld = _json.loads(re.search(r'application/ld\+json">\s*(.*?)\s*</script>', _idx, re.S).group(1))
+check(_ld[0]['@type'] == 'WebApplication' and _ld[1]['@type'] == 'FAQPage', 'P0-1: JSON-LD types')
+check(len(_ld[1]['mainEntity']) == 10, 'P0-1: FAQPage has 10 questions')
+check(all(q['name'] in _idx and q['acceptedAnswer']['text'] in _idx for q in _ld[1]['mainEntity']),
+      'P0-1: visible FAQ matches JSON-LD verbatim')
+check(_read('robots.txt').startswith('User-agent: *'), 'P0-1: robots.txt present')
+_sm = _read('sitemap.xml')
+check(all(u in _sm for u in ['/guide/', '/your-name-in-hangul/']), 'P0-1: sitemap lists guide pages')
+for _p in ['guide', 'guide/dollimja', 'guide/eumnyeong-ohaeng', 'guide/inmyeong-hanja',
+           'guide/suri-81', 'guide/foreign-korean-name', 'guide/romanization',
+           'guide/pure-korean-names', 'guide/name-and-saju', 'your-name-in-hangul']:
+    check(_os.path.exists(_os.path.join(_root, _p, 'index.html')), 'P0-1: page exists /' + _p + '/')
+
 # ko sample
 ctx.eval("document.getElementById('sample-btn').listeners.click();")
 res = ctx.eval("document.getElementById('results').innerHTML")
