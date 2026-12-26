@@ -119,8 +119,8 @@ def check(cond, label):
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
 with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
     index_html = f.read()
-check(index_html.count('?v=0.1.15') >= 4 and '?v=0.1.14' not in index_html and '?v=0.1.13' not in index_html,
-      'index.html: asset version query bumped to v=0.1.15')
+check(index_html.count('?v=0.1.16') >= 4 and '?v=0.1.15' not in index_html and '?v=0.1.14' not in index_html and '?v=0.1.13' not in index_html,
+      'index.html: asset version query bumped to v=0.1.16')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 
@@ -142,7 +142,7 @@ for needle in ["'nav.saju': '사주 스튜디오'", "'nav.saju': 'Saju Studio'",
                "'nav.saju.title': '사주 스튜디오로 이동 (새 창)'", "'nav.saju.title': 'Open Saju Studio (new tab)'"]:
     check(needle in app_js, 'app.js: i18n entry ' + needle)
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
-check('인명용 한자 533' in ctx.eval("document.getElementById('how-counts').textContent"), 'data counts rendered')
+check('인명용 한자 535' in ctx.eval("document.getElementById('how-counts').textContent"), 'data counts rendered')
 
 # ko sample
 ctx.eval("document.getElementById('sample-btn').listeners.click();")
@@ -941,6 +941,73 @@ check(ctx.eval("(function(){ try { KNameEngine.global({given:'Sophia', korean_su
 ctx.eval("document.getElementById('sample-btn').listeners.click();")
 check(ctx.eval("document.getElementById('gkorean-surname').value") == '',
       'global korean surname: sample resets dropdown to automatic')
+
+# --- 글로벌(외국 이름풍) 분위기 (v0.1.16) ---
+check('이름 하나가 인생의 결을 바로잡습니다.' in index_html,
+      'index.html: hero.title text updated')
+check("'hero.title': '이름 하나가 인생의 결을 바로잡습니다.'" in app_js
+      and "'hero.title': 'The right name sets the course of a life.'" in app_js,
+      'app.js: hero.title ko/en i18n updated')
+check('data-i18n="form.vibe.global"' in index_html and 'value="global"' in index_html,
+      'index.html: vibe menu has the global option')
+check("'form.vibe.global': '글로벌'" in app_js and "'form.vibe.global': 'Global'" in app_js,
+      'app.js: vibe global i18n entries (ko/en)')
+
+ctx.eval("document.querySelectorAll('.mode-tab')[0].listeners.click();"
+         "document.getElementById('surname').value='김';"
+         "document.getElementById('birth').value='1990-05-17';"
+         "document.getElementById('time').value='';"
+         "document.getElementById('gender').value='male';"
+         "document.getElementById('vibe').value='global';"
+         "document.getElementById('script').value='any';"
+         "document.getElementById('avoid').value='';"
+         "document.getElementById('hanja').value='';"
+         "document.getElementById('hangryeol').value='';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_gm0 = results_html()
+check(card_count() == 5 and '5 / 8개 표시 중' in res_gm0,
+      'global vibe male: 8 candidates generated, first 5 shown')
+click_action('show-more')
+gm_cards = cards()
+gm_names = [card_name(c)[0] for c in gm_cards]
+check(card_count() == 8, 'global vibe male: show-more reveals all 8 (got %d)' % card_count())
+for nm in ['이안', '노아', '레오', '이선', '로이', '재익']:
+    check(('김' + nm) in gm_names, 'global vibe male: %s recommended (%r)' % (nm, gm_names))
+check(all('글로벌' in c for c in gm_cards), 'global vibe male: cards tagged 글로벌')
+leo_card = [c for c in gm_cards if '김레오' in c][0]
+check('name-hanja' not in leo_card and '한글 전용 이름입니다' in leo_card and '한글 전용' in leo_card,
+      'global vibe male: 레오 is Hangul-only (no Hanja shown, note rendered)')
+check('class="hanja-chip"' not in leo_card, 'global vibe male: 레오 has no Hanja chip')
+
+ctx.eval("document.getElementById('gender').value='female';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+res_gf0 = results_html()
+check(card_count() == 5 and '5 / 10개 표시 중' in res_gf0,
+      'global vibe female: 10 candidates generated, first 5 shown')
+click_action('show-more')
+gf_cards = cards()
+gf_names = [card_name(c)[0] for c in gf_cards]
+check(card_count() == 10, 'global vibe female: show-more reveals all 10 (got %d)' % card_count())
+for nm in ['리아', '유나', '미나', '지아', '수지', '유린', '제인', '세라']:
+    check(('김' + nm) in gf_names, 'global vibe female: %s recommended (%r)' % (nm, gf_names))
+check('모든 후보를 다 봤어요' in results_html(), 'global vibe female: all-seen note shown at 10')
+
+# EN toggle: global vibe label translated
+ctx.eval("document.getElementById('lang-toggle').listeners.click();")
+res_gf_en = results_html()
+check('Global' in res_gf_en and '글로벌' not in res_gf_en, 'global vibe EN: tag translated to Global')
+check('Hangul-only' not in res_gf_en, 'global vibe EN female: no Hangul-only note on Hanja names')
+ctx.eval("document.getElementById('gender').value='male';"
+         "document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
+click_action('show-more')
+res_gm_en = results_html()
+check('Hangul-only' in res_gm_en and '한글 전용' not in res_gm_en,
+      'global vibe EN male: Hangul-only note translated')
+leo_en = [c for c in cards() if '김레오' in c][0]
+leo_en_txt = re.sub(r'<[^>]+>', ' ', leo_en).replace('김레오', '')
+check(not has_hangul(leo_en_txt), 'global vibe EN male: 레오 card has no Hangul leak: ' + leo_en_txt[:160])
+ctx.eval("document.getElementById('lang-toggle').listeners.click();"
+         "document.getElementById('vibe').value='';")
 
 print('\n%s' % ('ALL PASSED' if not fails else 'FAILED: %d' % len(fails)))
 sys.exit(1 if fails else 0)
