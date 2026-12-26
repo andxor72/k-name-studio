@@ -32,6 +32,6 @@
   }
   document.addEventListener('DOMContentLoaded', render);
   document.addEventListener('click', function (e) {
-    if (e.target && e.target.id === 'lang-toggle') setTimeout(render, 50);
+    if (e.target && e.target.closest && e.target.closest('#lang-toggle')) setTimeout(render, 50);
   });
 })();

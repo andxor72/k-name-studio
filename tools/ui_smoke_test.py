@@ -953,6 +953,11 @@ _dn = _read('assets/daily-names.js')
 check(_dn.count('"mode": "ko"') == 60 and _dn.count('"mode": "global"') == 60,
       'P0-3: daily name lists 60 + 60')
 check("kname-favorites-v1" in _read('assets/favorites.js'), 'P0-3: favorites separate storage key')
+_fav = _read('assets/favorites.js')
+check("closest('#lang-toggle')" in _fav and "closest('#lang-toggle')" in _read('assets/daily-name.js'),
+      'P0-3: language toggle re-render uses closest() so span clicks count')
+check("'♥ Saved'" in _fav and "'♡ Save'" in _fav, 'P0-3: favorite button labels localized in EN')
+check('.reading-lead' in _fav, 'P0-3: card favorite keeps the meaning lead text')
 _qr = _read('assets/qr.js')
 check('https://kname.chorokong.com/' in _qr and 'googlesyndication' not in _qr, 'P0-3: QR local fixed URL')
 for _n in ['daily-names.js', 'daily-name.js', 'favorites.js', 'qr.js', 'share-enhance.js']:
