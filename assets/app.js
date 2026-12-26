@@ -27,8 +27,6 @@
       'a11y.mode': '모드 선택',
       'a11y.lang': '언어 전환',
       'a11y.lang.ko': '한국어',
-      'banner.main': '· 개인·연구 무료 / 상업 사이트·SaaS·API 계약 문의:',
-      'banner.sub': 'k-name-skill 오픈소스 공개 준비 중',
       'brand.tag': '한국 이름 스튜디오 · 무료 라이브 데모',
       'nav.how': '엔진 구조',
       'nav.saju': '사주 스튜디오',
@@ -132,6 +130,7 @@
       'footer.saju': '사주 스튜디오 — 사주풀이 · 내 이름 진단 · 2027 운세 보기',
       'footer.privacy': '모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정·저장 없음.',
       'footer.disclaimer': E.engine.DISCLAIMER_KO,
+      'footer.powered': 'Powered by k-name-skill · 상업·API 문의',
 
       'res.saju.title': '사주 오행 분석',
       'res.saju.badge3': '3주 · 시주 제외',
@@ -266,8 +265,6 @@
       'a11y.mode': 'Mode',
       'a11y.lang': 'Switch language',
       'a11y.lang.ko': 'KO',
-      'banner.main': '· Free for personal & research use / Commercial website · SaaS · API licensing:',
-      'banner.sub': 'k-name-skill open-source release in preparation',
       'brand.tag': 'Korean Name Studio · free live demo',
       'nav.how': 'How it works',
       'nav.saju': 'Saju Studio',
@@ -371,6 +368,7 @@
       'footer.saju': 'Saju Studio — saju reading, name check, 2027 fortune',
       'footer.privacy': 'Everything runs inside your browser. No server calls, no account, nothing stored.',
       'footer.disclaimer': E.engine.DISCLAIMER_EN,
+      'footer.powered': 'Powered by k-name-skill · Commercial & API inquiries',
 
       'res.saju.title': 'Five-element balance (saju)',
       'res.saju.badge3': '3 pillars · hour excluded',
