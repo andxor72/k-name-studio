@@ -1,13 +1,151 @@
-/* K-Name Studio — demo UI (vanilla JS, no dependencies, no storage, no network) */
+/* K-Name Studio — demo UI (vanilla JS, no dependencies).
+ *
+ * The calculation engine no longer ships in this repository (Issue #9):
+ * name calculation and lookups go to the chorokong skill API. While
+ * API_BASE is '' the bundled mock (assets/mock.js) answers instead, so the
+ * demo works locally before the API is deployed. When the API address is
+ * announced, set API_BASE to it and remove assets/mock.js + its script tag.
+ * Inputs (birth date/time, names) are sent to the API for calculation and
+ * are not stored server-side; localStorage holds only an anonymous ID.
+ */
 (function () {
   'use strict';
 
-  var E = window.KNameEngine;
-  if (!E) { return; }
+  var API_BASE = ''; // 배포 후 API 주소를 여기에 넣음 (빈 문자열 = 로컬 목 사용)
+  if (window.__KNAME_API_BASE__) API_BASE = window.__KNAME_API_BASE__; // test hook (ui_smoke_test.py)
 
   var PAGE_SIZE = 5;
-  var MAX_CANDIDATES = 20; // engine clampCount() caps count at 20
-  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' }, shownCount: PAGE_SIZE, selectedRank: 1, stamp: { shape: 'square', font: 'serif', text: 'hangul' }, sealAnimRank: null };
+  var MAX_CANDIDATES = 20; // server caps count at 20
+  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' }, shownCount: PAGE_SIZE, selectedRank: 1, stamp: { shape: 'square', font: 'serif', text: 'hangul' }, sealAnimRank: null, quotaRemaining: null, quotaMode: 'trial', quotaUnavailable: false, apiKey: '', meta: null, romanCache: {}, surnameHintCache: {}, hrCache: { byReading: {}, byChar: {} } };
+
+  /* ------------------------------------------------------------------ API client */
+
+  function clientId() {
+    var KEY = 'kname-client-id';
+    var id = null;
+    try { id = window.localStorage && window.localStorage.getItem(KEY); } catch (e) { id = null; }
+    if (!id || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+      var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+      id = '';
+      var buf = null;
+      try {
+        if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+          buf = new Uint8Array(32);
+          window.crypto.getRandomValues(buf);
+        }
+      } catch (e) { buf = null; }
+      for (var i = 0; i < 32; i++) {
+        var n = buf ? buf[i] : Math.floor(Math.random() * 256);
+        id += chars.charAt(n % chars.length);
+      }
+      try { window.localStorage && window.localStorage.setItem(KEY, id); } catch (e) {}
+    }
+    return id;
+  }
+
+  function apiError(status, data) {
+    var err = (data && data.error) || {};
+    var e = new Error(err.message || ('HTTP ' + status));
+    e.code = err.code || 'GENERIC';
+    e.status = status;
+    e.claimEndpoint = err.claim_endpoint || '';
+    e.anonymousId = err.anonymous_id || '';
+    return e;
+  }
+
+  // One API call. Resolves with the parsed JSON body; rejects with an
+  // Error carrying .code/.status from the API error shape. Updates the
+  // remaining-quota display from X-Quota-Remaining whenever present.
+  function apiRequest(path, opts) {
+    opts = opts || {};
+    var headers = { 'X-Client-Id': clientId() };
+    if (state.apiKey) headers['Authorization'] = 'Bearer ' + state.apiKey;
+    var init = { method: opts.method || 'GET', headers: headers };
+    if (opts.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
+    var pending;
+    if (!API_BASE && window.__KNAME_MOCK__) {
+      pending = window.__KNAME_MOCK__.fetch(path, init);
+    } else if (typeof fetch === 'function') {
+      pending = fetch(API_BASE + path, init);
+    } else {
+      pending = Promise.reject(new Error('fetch unavailable'));
+    }
+    return pending.then(function (res) {
+      var remaining = res.headers && res.headers.get ? res.headers.get('X-Quota-Remaining') : null;
+      if (remaining !== null && remaining !== undefined && remaining !== '') {
+        state.quotaRemaining = parseInt(remaining, 10);
+        var mode = res.headers.get('X-Quota-Mode');
+        if (mode) state.quotaMode = mode;
+        renderQuota();
+      }
+      return res.json().then(function (data) {
+        if (res.status >= 200 && res.status < 300) return data;
+        throw apiError(res.status, data);
+      }, function () {
+        throw apiError(res.status, null);
+      });
+    }, function () {
+      var e = new Error('network');
+      e.code = 'NETWORK';
+      throw e;
+    });
+  }
+
+  function loadQuota() {
+    return apiRequest('/v1/quota?app=kname').then(function (data) {
+      state.quotaUnavailable = false;
+      if (data && typeof data.remaining === 'number') {
+        state.quotaRemaining = data.remaining;
+        state.quotaMode = data.mode || 'trial';
+      }
+      renderQuota();
+      return data;
+    }).catch(function (err) {
+      state.quotaUnavailable = true;
+      renderQuota();
+      throw err;
+    });
+  }
+
+  function renderQuota() {
+    var el = $('quota-remaining');
+    if (!el) return;
+    if (state.quotaUnavailable) {
+      el.textContent = tr('quota.unavailable');
+    } else if (state.quotaRemaining === null || isNaN(state.quotaRemaining)) {
+      el.textContent = tr('quota.checking');
+    } else if (state.quotaMode === 'key') {
+      el.textContent = tf('quota.remaining.key', { n: state.quotaRemaining });
+    } else {
+      el.textContent = tf('quota.remaining', { n: state.quotaRemaining });
+    }
+  }
+
+  // Meta lookups (stats, disclaimers, solar-term names, surname table,
+  // echo hints) are fetched once at startup and cached in memory.
+  function loadMeta() {
+    return Promise.all([
+      apiRequest('/v1/kname/meta'),
+      apiRequest('/v1/kname/meta/surnames')
+    ]).then(function (parts) {
+      var meta = parts[0] || {};
+      var surnames = parts[1] || {};
+      state.meta = {
+        stats: meta.stats || null,
+        disclaimers: meta.disclaimers || {},
+        jie_en: meta.jie_en || {},
+        jie_month_en: meta.jie_month_en || {},
+        surnames: surnames.surnames || [],
+        echo_hints: surnames.echo_hints || []
+      };
+      if (state.meta.disclaimers.ko) I18N.ko['footer.disclaimer'] = state.meta.disclaimers.ko;
+      if (state.meta.disclaimers.en) I18N.en['footer.disclaimer'] = state.meta.disclaimers.en;
+      applyStaticI18n();
+    }).catch(function () { /* static fallbacks stay; calculation errors surface on submit */ });
+  }
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -21,7 +159,7 @@
   var I18N = {
     ko: {
       'doc.title': 'K-Name Studio — 한국 이름 추천 무료 라이브 데모 · k-name-skill',
-      'doc.desc': '사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격 — k-name-skill의 4개의 뼈대 엔진으로 한국인과 외국인의 한국 이름을 브라우저에서 무료로 추천합니다.',
+      'doc.desc': '사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격 — k-name-skill의 4개의 뼈대 엔진으로 한국인과 외국인의 한국 이름을 무료로 추천합니다. 로그인 없이 100회까지 무료.',
       'a11y.skip': '본문으로 건너뛰기',
       'a11y.nav': '메뉴',
       'a11y.mode': '모드 선택',
@@ -35,7 +173,7 @@
       'nav.saju.title': '사주 스튜디오로 이동 (새 창)',
       'hero.kicker': 'k-name-skill 라이브 데모',
       'hero.title': '이름 하나가 인생의 결을 바로잡습니다.',
-      'hero.sub': '사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격까지. k-name-skill의 4개의 뼈대 엔진이 브라우저 안에서 그대로 돌아가 한국 이름을 추천합니다.',
+      'hero.sub': '사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격까지. k-name-skill의 4개의 뼈대 엔진으로 한국 이름을 추천합니다.',
       'form.heading': '이름 추천 입력',
       'tab.ko': '한국인',
       'tab.ko.desc': '성씨는 그대로, 이름만 추천',
@@ -109,7 +247,7 @@
       'form.submit': '이름 추천받기',
       'form.busy': '계산 중…',
       'form.sample': '예시로 채우기',
-      'form.privacy': '입력한 내용은 브라우저 밖으로 전송되지 않고 어디에도 저장되지 않습니다.',
+      'form.privacy': '계산을 위해 생년월일·시각·이름이 API로 전송되며, 서버에 저장하지 않습니다. 이 브라우저에는 익명 ID만 보관합니다.',
 
       'hint.custom': '표에 없는 성씨입니다. 한글 한 글자면 그대로 추천하고, 수리는 "해당 없음"으로 둡니다.',
       'hint.strokes': '원획 {n}획',
@@ -117,7 +255,7 @@
 
       'how.kicker': 'How it works',
       'how.title': '4개의 뼈대 엔진',
-      'how.sub': 'k-name-skill v0.1.0의 알고리즘을 순수 자바스크립트로 그대로 옮겼습니다. 외부 서버도, API 키도 없습니다.',
+      'how.sub': 'k-name-skill의 4개의 뼈대 알고리즘으로 계산합니다. 계산 엔진은 공개 저장소 밖의 API에서 실행되고, 이 페이지는 결과만 보여 줍니다.',
       'how.p1.t': '이중 모드 + 성씨 3단계',
       'how.p1.d': '한국인은 성씨를 고정하고 이름만 추천합니다. 외국인은 음차 에코(Lee→이, Zhang→장) → 뜻 에코 → 기본 성씨 풀 순으로 성씨와 이름을 함께 고릅니다.',
       'how.p2.t': '사주 4주 → 부족 오행',
@@ -130,8 +268,8 @@
 
       'footer.tag': 'k-name-skill 라이브 데모',
       'footer.saju': '사주 스튜디오 — 사주풀이 · 내 이름 진단 · 2027 운세 보기',
-      'footer.privacy': '모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정·저장 없음.',
-      'footer.disclaimer': E.engine.DISCLAIMER_KO,
+      'footer.privacy': '계산을 위해 생년월일·시각·이름이 API로 전송되며 서버에 저장하지 않습니다. 로그인·계정은 없고, 이 브라우저에는 익명 ID만 보관합니다.',
+      'footer.disclaimer': '이 스킬은 한국어 이름과 전통 성명학 요소를 문화적으로 안내하는 참고 도구입니다. 작명·개명·운세 판단의 전문 조언이 아닙니다. 수리·오행 해석은 유파에 따라 다릅니다.',
 
       'res.saju.title': '사주 오행 분석',
       'res.saju.badge3': '3주 · 시주 제외',
@@ -256,11 +394,40 @@
       'err.hangryeol.empty': '돌림자 조건으로 만들 수 있는 이름이 없습니다. 위치를 무관으로 바꾸거나 다른 조건을 줄여 보세요.',
       'err.hangryeol.mismatch': '돌림자 한글 음과 한자가 맞지 않습니다. 재(在)처럼 음에 맞는 한자로 입력해 주세요.',
       'err.hangryeol.ambiguous': '음이 여러 개인 한자입니다. 재(在)처럼 한글과 한자를 함께 입력해 주세요.',
-      'err.GENERIC': '계산 중 문제가 생겼습니다. 입력값을 확인해 주세요.'
+      'err.GENERIC': '계산 중 문제가 생겼습니다. 입력값을 확인해 주세요.',
+      'err.RATE_LIMITED': '요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.',
+      'err.NETWORK': '계산 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      'err.INVALID_KEY': 'API 키가 올바르지 않습니다. 키를 다시 확인해 주세요.',
+      'err.KEY_INACTIVE': '이 API 키는 더 이상 쓸 수 없습니다.',
+      'err.KEY_EXPIRED': '이 API 키는 만료됐습니다.',
+      'err.KEY_SCOPE': '이 API 키는 이 사이트에서 쓸 수 없습니다.',
+      'err.INVALID_EMAIL': '이메일 주소를 확인해 주세요.',
+      'err.TRIAL_NOT_EXHAUSTED': '아직 무료 체험이 남아 있습니다.',
+
+      'quota.aria': '무료 체험 안내',
+      'quota.notice': '지금은 안내 없이 바로 쓸 수 있습니다. 100회까지 무료 · 로그인 없음 · 이 사이트에서 100회(사주 스튜디오와 따로 셈)',
+      'quota.remaining': '남은 무료 체험 {n}회',
+      'quota.remaining.key': 'API 키 남은 횟수 {n}회',
+      'quota.checking': '남은 무료 체험 확인 중…',
+      'quota.unavailable': '남은 횟수를 확인할 수 없습니다',
+      'claim.title': '무료 체험 100회를 다 쓰셨습니다',
+      'claim.desc': '이메일을 넣으면 무료 API 키(100회, 사주 스튜디오와 공용)를 바로 발급해 드립니다.',
+      'claim.email': '이메일',
+      'claim.email.ph': '예: you@example.com',
+      'claim.submit': '무료 API 키 받기',
+      'claim.busy': '발급 중…',
+      'claim.key.title': '무료 API 키가 발급됐습니다',
+      'claim.key.once': '이 키는 다시 보이지 않습니다. 복사해서 안전하게 보관해 주세요.',
+      'claim.key.copy': '키 복사',
+      'claim.key.applied': '이 키를 넣으면 계속 쓸 수 있습니다. 지금 이 화면에는 이미 적용해 뒀으니, 이름 추천을 다시 눌러 보세요.',
+      'claim.key.input': '이미 받은 키가 있으면 여기에 넣으세요',
+      'claim.key.ph': 'ck_free_…',
+      'claim.key.apply': '키 적용',
+      'claim.key.applied.toast': '키가 적용됐습니다. 이름 추천을 다시 눌러 보세요.'
     },
     en: {
       'doc.title': 'K-Name Studio — Free Korean name generator demo · k-name-skill',
-      'doc.desc': 'Birth-date five elements, Korean sound-element harmony, English phonetic echo, given-name Hanja and 4-grid numerology — the four-pillar engine of k-name-skill recommends Korean names free in your browser.',
+      'doc.desc': 'Birth-date five elements, Korean sound-element harmony, English phonetic echo, given-name Hanja and 4-grid numerology — the four-pillar engine of k-name-skill recommends Korean names. Free for up to 100 calculations, no sign-up.',
       'a11y.skip': 'Skip to content',
       'a11y.nav': 'Menu',
       'a11y.mode': 'Mode',
@@ -274,7 +441,7 @@
       'nav.saju.title': 'Open Saju Studio (new tab)',
       'hero.kicker': 'k-name-skill live demo',
       'hero.title': 'The right name sets the course of a life.',
-      'hero.sub': 'Birth-date five elements, Korean sound-element harmony, English phonetic echo, inmyeong-yong Hanja and 4-grid numerology — the four-pillar engine of k-name-skill runs right here in your browser to recommend Korean names.',
+      'hero.sub': 'Birth-date five elements, Korean sound-element harmony, English phonetic echo, inmyeong-yong Hanja and 4-grid numerology — the four-pillar engine of k-name-skill recommends Korean names.',
       'form.heading': 'Name recommendation input',
       'tab.ko': 'Korean',
       'tab.ko.desc': 'Keep your surname, get given names',
@@ -348,7 +515,7 @@
       'form.submit': 'Find names',
       'form.busy': 'Calculating…',
       'form.sample': 'Fill an example',
-      'form.privacy': 'Nothing you type leaves your browser, and nothing is stored.',
+      'form.privacy': 'Your birth date, time and name are sent to the API for the calculation and are not stored on the server. This browser keeps only an anonymous ID.',
 
       'hint.custom': 'Not in the 25-surname table — one Hangul syllable is accepted as is; numerology is not applicable.',
       'hint.strokes': '{n} won strokes',
@@ -356,7 +523,7 @@
 
       'how.kicker': 'How it works',
       'how.title': 'The four-pillar engine',
-      'how.sub': 'A direct JavaScript port of the k-name-skill v0.1.0 algorithm. No server, no API key.',
+      'how.sub': 'Calculated with the four-pillar algorithm of k-name-skill. The engine runs in an API outside this public repository; this page only shows the results.',
       'how.p1.t': 'Dual mode + 3-step surname engine',
       'how.p1.d': 'Koreans keep their surname and get given names only. For non-Koreans the surname and given name are chosen together: phonetic echo (Lee to I, Zhang to Jang) → meaning echo → default surname pool.',
       'how.p2.t': 'Saju 4 pillars → deficient element',
@@ -369,8 +536,8 @@
 
       'footer.tag': 'k-name-skill live demo',
       'footer.saju': 'Saju Studio — saju reading, name check, 2027 fortune',
-      'footer.privacy': 'Everything runs inside your browser. No server calls, no account, nothing stored.',
-      'footer.disclaimer': E.engine.DISCLAIMER_EN,
+      'footer.privacy': 'Your birth date, time and name are sent to the API for the calculation and are not stored on the server. No sign-up or account; this browser keeps only an anonymous ID.',
+      'footer.disclaimer': 'This skill is a cultural reference for Korean names and traditional naming elements. It is not professional naming, legal, or fortune-telling advice; numerology and five-element readings differ between schools.',
 
       'res.saju.title': 'Five-element balance (saju)',
       'res.saju.badge3': '3 pillars · hour excluded',
@@ -495,7 +662,36 @@
       'err.hangryeol.empty': 'No names can be built with that generational syllable. Try the either-syllable position or relax other filters.',
       'err.hangryeol.mismatch': 'The generational syllable and its Hanja do not match. Enter a Hanja read with that syllable, for example Jae(在).',
       'err.hangryeol.ambiguous': 'That Hanja has multiple readings. Enter syllable(Hanja) together, for example Jae(在).',
-      'err.GENERIC': 'Something went wrong while calculating. Please check the inputs.'
+      'err.GENERIC': 'Something went wrong while calculating. Please check the inputs.',
+      'err.RATE_LIMITED': 'Too many requests. Please wait a moment and try again.',
+      'err.NETWORK': 'Could not reach the calculation server. Please try again shortly.',
+      'err.INVALID_KEY': 'That API key is not valid. Please check the key.',
+      'err.KEY_INACTIVE': 'That API key can no longer be used.',
+      'err.KEY_EXPIRED': 'That API key has expired.',
+      'err.KEY_SCOPE': 'That API key cannot be used on this site.',
+      'err.INVALID_EMAIL': 'Please check the email address.',
+      'err.TRIAL_NOT_EXHAUSTED': 'Free trial calculations still remain.',
+
+      'quota.aria': 'Free trial',
+      'quota.notice': 'You can start right away — free for up to 100 calculations · no sign-up · 100 on this site (counted separately from Saju Studio)',
+      'quota.remaining': 'Free trial remaining: {n}',
+      'quota.remaining.key': 'API key remaining: {n}',
+      'quota.checking': 'Checking remaining free trial…',
+      'quota.unavailable': 'Could not check the remaining count',
+      'claim.title': 'You have used all 100 free trial calculations',
+      'claim.desc': 'Enter your email and we will issue a free API key right away (100 calculations, shared with Saju Studio).',
+      'claim.email': 'Email',
+      'claim.email.ph': 'e.g. you@example.com',
+      'claim.submit': 'Get my free API key',
+      'claim.busy': 'Issuing…',
+      'claim.key.title': 'Your free API key is ready',
+      'claim.key.once': 'This key will not be shown again. Copy it and keep it somewhere safe.',
+      'claim.key.copy': 'Copy key',
+      'claim.key.applied': 'Enter this key to keep going. It is already applied on this page, so just run the name search again.',
+      'claim.key.input': 'Already have a key? Enter it here',
+      'claim.key.ph': 'ck_free_…',
+      'claim.key.apply': 'Apply key',
+      'claim.key.applied.toast': 'Key applied. Run the name search again.'
     }
   };
 
@@ -592,14 +788,36 @@
     if (!e) return '';
     return state.lang === 'en' ? (EL_EN[e] + ' (' + EL_HANJA[e] + ')') : (EL_HANJA[e] + '(' + EL_KO[e] + ')');
   }
+  // Romanization comes from GET /v1/kname/meta/romanize and is cached;
+  // rendering uses the cache and fills misses in the background.
+  function fetchRomanized(str) {
+    if (state.romanCache[str] !== undefined) return Promise.resolve(state.romanCache[str]);
+    return apiRequest('/v1/kname/meta/romanize?s=' + encodeURIComponent(str)).then(function (data) {
+      state.romanCache[str] = (data && data.romanized) || '';
+      return state.romanCache[str];
+    }).catch(function () { return ''; });
+  }
   function romSyllable(s) {
     var str = String(s == null ? '' : s);
     if (state.lang !== 'en') return str;
-    if (E.hangul && E.hangul.prettyRomanized) {
-      var r = E.hangul.prettyRomanized(str);
-      if (r) return r;
-    }
+    if (state.romanCache[str] !== undefined) return state.romanCache[str];
+    fetchRomanized(str).then(function () {
+      if (state.lang === 'en' && state.last) renderResults(false);
+    });
     return '';
+  }
+  // Pre-fetch romanization for every syllable a result render will ask for.
+  function ensureRomanized(result) {
+    if (state.lang !== 'en' || !result) return Promise.resolve();
+    var want = {};
+    (result.candidates || []).forEach(function (c) {
+      String(c.full_hangul || '').split('').forEach(function (ch) { want[ch] = true; });
+      (c.hanja_info || []).forEach(function (h) {
+        (h.reading || []).forEach(function (r) { want[r] = true; });
+      });
+    });
+    if (result.hangryeol && result.hangryeol.syllable) want[result.hangryeol.syllable] = true;
+    return Promise.all(Object.keys(want).map(fetchRomanized));
   }
   function lowerFirst(s) { s = String(s || ''); return s ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
   function hasBatchim(ch) {
@@ -708,7 +926,7 @@
     var pairs = [];
     var counts = { forward: 0, reverse: 0, same: 0, control: 0, controlled: 0 };
     for (var i = 0; i + 1 < els.length; i++) {
-      var rel = (E.ohaeng && E.ohaeng.relation) ? E.ohaeng.relation(els[i], els[i + 1]) : 'same';
+      var rel = ((detail.sound && detail.sound.relations) || [])[i] || 'same';
       counts[rel] = (counts[rel] || 0) + 1;
       pairs.push({ a: els[i], b: els[i + 1], rel: rel });
     }
@@ -1066,6 +1284,7 @@
     syncDateTimeInputs();
     fillDatalists();
     renderHowCounts();
+    renderQuota();
     updateSurnameHint();
     updateHangryeolPicker();
     if (state.errorKey) {
@@ -1121,7 +1340,8 @@
   }
 
   function renderHowCounts() {
-    var st = E.stats();
+    var st = state.meta && state.meta.stats;
+    if (!st) { $('how-counts').textContent = ''; return; }
     var s = state.lang === 'en'
       ? 'Data: inmyeong-yong Hanja ' + st.hanja + ' · curated names ' + st.curated + ' · pure Korean names ' + st.native + ' · surnames ' + st.surnames + ' · 81-numerology table ' + st.stroke81 + ' · echo hints ' + st.echo_hints + ' · syllables ' + st.syllables
       : '데이터: 인명용 한자 ' + st.hanja + '자 · 큐레이션 이름 ' + st.curated + '개 · 순우리말 ' + st.native + '개 · 성씨 ' + st.surnames + '개 · 81수리 표 ' + st.stroke81 + ' · 에코 힌트 ' + st.echo_hints + ' · 음절 ' + st.syllables;
@@ -1147,18 +1367,10 @@
     updateSurnameHint();
   }
 
-  function updateSurnameHint() {
+  var surnameHintToken = 0;
+  function renderSurnameHint(sn) {
     var hint = $('surname-hint');
     if (!hint) return;
-    if (state.mode !== 'ko') { hint.textContent = ''; return; }
-    var raw = $('surname').value.trim();
-    if (!raw) { hint.textContent = ''; return; }
-    var kb = E.getKB();
-    var sn = kb.surname_by_hangul[raw];
-    if (!sn) {
-      var key = E.phonetics.normalize(raw);
-      if (key && kb.surname_echo[key]) sn = kb.surname_by_hangul[kb.surname_echo[key]];
-    }
     if (!sn) { hint.textContent = tr('hint.custom'); return; }
     var el = sn.element || 'earth';
     var ambiguous = (sn.hanja_alt || []).length > 0;
@@ -1179,6 +1391,20 @@
     hint.innerHTML = (state.lang === 'en' ? '' : esc(sn.hangul) + ' ') + parts.join(' · ') +
       ' · <span class="el-pill el-' + el + '">' + EL_HANJA[el] + ' ' + (state.lang === 'en' ? EL_EN[el] : EL_KO[el]) + '</span>';
   }
+  function updateSurnameHint() {
+    var hint = $('surname-hint');
+    if (!hint) return;
+    if (state.mode !== 'ko') { hint.textContent = ''; return; }
+    var raw = $('surname').value.trim();
+    if (!raw) { hint.textContent = ''; return; }
+    if (state.surnameHintCache[raw] !== undefined) { renderSurnameHint(state.surnameHintCache[raw]); return; }
+    var token = ++surnameHintToken;
+    apiRequest('/v1/kname/meta/surname?q=' + encodeURIComponent(raw)).then(function (data) {
+      var sn = (data && data.matched) ? data.surname : null;
+      state.surnameHintCache[raw] = sn;
+      if (token === surnameHintToken && $('surname').value.trim() === raw) renderSurnameHint(sn);
+    }).catch(function () { /* hint is best-effort */ });
+  }
 
   /* ------------------------------------------------------------------ hangryeol Hangul + Hanja picker */
 
@@ -1194,27 +1420,45 @@
     var s = String(raw == null ? '' : raw).replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')');
     if (!s) return { kind: 'empty' };
     var chars = Array.from(s);
-    function readsOf(ch) { return E.getReadsByHanja ? E.getReadsByHanja(ch) : []; }
     if (chars.length === 1) {
       var ch = chars[0];
       if (HANGUL_SYL_RE.test(ch)) return { kind: 'syllable', syllable: ch };
-      var lk = null;
-      try { lk = E.hanjaLookup(ch); } catch (e) { lk = null; }
-      if (lk && lk.in_pool) return { kind: 'hanja', hanja: ch, reads: readsOf(ch) };
-      return { kind: 'other' };
+      var cached = state.hrCache.byChar[ch];
+      if (cached) {
+        return (cached.lookup && cached.lookup.in_pool)
+          ? { kind: 'hanja', hanja: ch, reads: cached.reads || [] }
+          : { kind: 'other' };
+      }
+      return { kind: 'hanja-pending', hanja: ch };
     }
     if (chars.length === 4 && chars[1] === '(' && chars[3] === ')') {
       var a = chars[0], b = chars[2];
-      if (HANGUL_SYL_RE.test(a) && !HANGUL_SYL_RE.test(b)) return { kind: 'pair', syllable: a, hanja: b, reads: readsOf(b) };
-      if (!HANGUL_SYL_RE.test(a) && HANGUL_SYL_RE.test(b)) return { kind: 'pair', syllable: b, hanja: a, reads: readsOf(a) };
+      if (HANGUL_SYL_RE.test(a) && !HANGUL_SYL_RE.test(b)) return { kind: 'pair', syllable: a, hanja: b };
+      if (!HANGUL_SYL_RE.test(a) && HANGUL_SYL_RE.test(b)) return { kind: 'pair', syllable: b, hanja: a };
     }
     return { kind: 'other' };
   }
 
+  function fetchHanjaByReading(syllable) {
+    if (state.hrCache.byReading[syllable]) return Promise.resolve(state.hrCache.byReading[syllable]);
+    return apiRequest('/v1/kname/meta/hanja?reading=' + encodeURIComponent(syllable)).then(function (data) {
+      state.hrCache.byReading[syllable] = (data && data.items) || [];
+      return state.hrCache.byReading[syllable];
+    }).catch(function () { return []; });
+  }
+  function fetchHanjaByChar(ch) {
+    if (state.hrCache.byChar[ch]) return Promise.resolve(state.hrCache.byChar[ch]);
+    return apiRequest('/v1/kname/meta/hanja?char=' + encodeURIComponent(ch)).then(function (data) {
+      state.hrCache.byChar[ch] = data || { lookup: null, reads: [] };
+      return state.hrCache.byChar[ch];
+    }).catch(function () { return { lookup: null, reads: [] }; });
+  }
+
   function hangryeolSyllableDisplay(syllable) {
-    if (state.lang === 'en' && E.hangul && E.hangul.prettyRomanized) {
-      var r = E.hangul.prettyRomanized(syllable);
+    if (state.lang === 'en') {
+      var r = romSyllable(syllable);
       if (r && r !== syllable) return r;
+      if (!r) return syllable;
     }
     return syllable;
   }
@@ -1247,7 +1491,7 @@
     var sel = $('hangryeol-hanja');
     if (!sel) return;
     var html = ['<option value="">' + esc(tr('form.hangryeol_hanja.auto')) + '</option>'];
-    var list = syllable && E.getHanjaBySyllable ? E.getHanjaBySyllable(syllable) : [];
+    var list = syllable ? (state.hrCache.byReading[syllable] || []) : [];
     list.forEach(function (info) {
       html.push('<option value="' + esc(info.char) + '">' + esc(hanjaOptionLabel(info, syllable)) + '</option>');
     });
@@ -1263,6 +1507,21 @@
     var inp = $('hangryeol');
     var sel = $('hangryeol-hanja');
     if (!inp || !sel) return;
+    // Meta lookups are async now: fetch what this input needs, then render.
+    var rawNow = inp.value;
+    var p0 = parseHangryeolInput(rawNow);
+    var need = null;
+    if (p0.kind === 'hanja-pending') need = fetchHanjaByChar(p0.hanja);
+    else if (p0.kind === 'syllable' || p0.kind === 'pair') {
+      if (!state.hrCache.byReading[p0.syllable]) need = fetchHanjaByReading(p0.syllable);
+      if (state.lang === 'en' && state.romanCache[p0.syllable] === undefined) {
+        need = Promise.all([need || Promise.resolve(), fetchRomanized(p0.syllable)]);
+      }
+    }
+    if (need) {
+      need.then(function () { if (inp.value === rawNow) updateHangryeolPicker(); });
+      if (p0.kind === 'hanja-pending') return; // wait for reads before rendering chips
+    }
     var hint = $('hangryeol-hanja-hint');
     var chips = $('hangryeol-readings');
     var p = parseHangryeolInput(inp.value);
@@ -1303,7 +1562,7 @@
     }
 
     if (hint) {
-      var list = syllable && E.getHanjaBySyllable ? E.getHanjaBySyllable(syllable) : [];
+      var list = syllable ? (state.hrCache.byReading[syllable] || []) : [];
       var sylTxt = syllable ? hangryeolSyllableDisplay(syllable) : '';
       if (p.kind === 'empty' || p.kind === 'other') {
         hint.textContent = tr('form.hangryeol_hanja.hint');
@@ -1359,7 +1618,7 @@
     var inp = $('hangryeol');
     if (!inp || !reading) return;
     var p = parseHangryeolInput(inp.value);
-    if (p.kind === 'hanja' && p.reads.indexOf(reading) >= 0) {
+    if (p.kind === 'hanja' && (p.reads || []).indexOf(reading) >= 0) {
       inp.value = reading + '(' + p.hanja + ')';
       clearHangryeolError();
       updateHangryeolPicker();
@@ -1367,28 +1626,27 @@
   }
 
   function fillDatalists() {
-    var kb = E.getKB();
-    $('surname-list').innerHTML = kb.surnames.map(function (s) {
+    var surnames = (state.meta && state.meta.surnames) || [];
+    $('surname-list').innerHTML = surnames.map(function (s) {
       if (state.lang === 'en') {
         return '<option value="' + esc(s.romanized.common) + '">' + esc(s.romanized.common + (s.hanja ? ' · ' + s.hanja : '')) + '</option>';
       }
       return '<option value="' + esc(s.hangul) + '">' + esc(s.hangul + ' · ' + s.romanized.common) + '</option>';
     }).join('');
-    var keys = Object.keys(kb.echo_hints).sort();
-    $('given-list').innerHTML = keys.map(function (k) {
-      var label = k.charAt(0).toUpperCase() + k.slice(1);
+    var hints = ((state.meta && state.meta.echo_hints) || []).slice().sort();
+    $('given-list').innerHTML = hints.map(function (label) {
       return '<option value="' + esc(label) + '"></option>';
     }).join('');
     fillKoreanSurnameSelect();
   }
 
-  // Global mode: populate #gkorean-surname from the read-only surname table helper.
+  // Global mode: populate #gkorean-surname from the meta surname table.
   // Labels: KO `김 (金 · Kim)`, EN `Kim (金)` — EN labels never contain Hangul.
   function fillKoreanSurnameSelect() {
     var sel = $('gkorean-surname');
     if (!sel) return;
     var cur = sel.value || '';
-    var list = E.getSurnames ? E.getSurnames() : [];
+    var list = (state.meta && state.meta.surnames) || [];
     var html = ['<option value="">' + esc(tr('form.korean_surname.auto')) + '</option>'];
     list.forEach(function (s) {
       var cands = s.hanja_candidates || [];
@@ -1658,22 +1916,130 @@
       showError(err);
       return;
     }
+    var mode = state.mode;
     setBusy(true);
-    window.setTimeout(function () {
-      try {
-        var mode = state.mode;
-        var result = mode === 'ko' ? E.ko(opts) : E.global(opts);
+    apiRequest(mode === 'ko' ? '/v1/kname/ko' : '/v1/kname/global', { method: 'POST', body: opts })
+      .then(function (result) {
         state.last = { mode: mode, opts: opts, result: result };
         state.shownCount = PAGE_SIZE;
         state.selectedRank = 1;
         state.sealAnimRank = null;
-        renderResults(true);
-      } catch (err) {
-        showError(err);
-      } finally {
-        setBusy(false);
-      }
-    }, 20);
+        return ensureRomanized(result).then(function () { renderResults(true); });
+      })
+      .catch(function (err) {
+        if (err && err.code === 'QUOTA_EXCEEDED') showClaimPanel();
+        else showError(err);
+      })
+      .then(function () { setBusy(false); });
+  }
+
+  /* ------------------------------------------------------------------ free key claim */
+
+  function showClaimPanel() {
+    var box = $('results');
+    state.last = null;
+    box.innerHTML =
+      '<section class="card claim-card">' +
+      '<div class="card-head"><h3>' + esc(tr('claim.title')) + '</h3></div>' +
+      '<p class="claim-desc">' + esc(tr('claim.desc')) + '</p>' +
+      '<div class="claim-row">' +
+      '<label class="claim-label" for="claim-email">' + esc(tr('claim.email')) + '</label>' +
+      '<input type="email" id="claim-email" class="claim-input" autocomplete="email" placeholder="' + esc(tr('claim.email.ph')) + '">' +
+      '<button type="button" class="btn-primary claim-submit" data-action="claim-submit">' + esc(tr('claim.submit')) + '</button>' +
+      '</div>' +
+      '<p id="claim-error" class="field-error" role="alert" hidden></p>' +
+      '<div id="claim-key-box" class="claim-key-box" hidden>' +
+      '<p class="claim-key-title">' + esc(tr('claim.key.title')) + '</p>' +
+      '<div class="claim-row">' +
+      '<input type="text" id="claim-key" class="claim-input claim-key-input" readonly>' +
+      '<button type="button" class="btn-share" data-action="claim-copy">' + esc(tr('claim.key.copy')) + '</button>' +
+      '</div>' +
+      '<p class="claim-note">' + esc(tr('claim.key.once')) + '</p>' +
+      '<p class="claim-note">' + esc(tr('claim.key.applied')) + '</p>' +
+      '</div>' +
+      '<div class="claim-row claim-row--key">' +
+      '<label class="claim-label" for="api-key-input">' + esc(tr('claim.key.input')) + '</label>' +
+      '<input type="text" id="api-key-input" class="claim-input" placeholder="' + esc(tr('claim.key.ph')) + '">' +
+      '<button type="button" class="btn-share btn-share--ghost" data-action="key-apply">' + esc(tr('claim.key.apply')) + '</button>' +
+      '</div>' +
+      '<p id="claim-applied" class="claim-note" role="status" hidden></p>' +
+      '</section>';
+    box.hidden = false;
+    var email = $('claim-email');
+    if (email && email.focus) { try { email.focus({ preventScroll: true }); } catch (e) { email.focus(); } }
+  }
+
+  function claimError(text) {
+    var slot = $('claim-error');
+    if (slot) { slot.textContent = text; slot.hidden = !text; }
+  }
+
+  function submitClaim(btn) {
+    var emailEl = $('claim-email');
+    var email = emailEl ? emailEl.value.trim() : '';
+    claimError('');
+    if (btn) { btn.disabled = true; btn.textContent = tr('claim.busy'); }
+    apiRequest('/v1/keys/claim', { method: 'POST', body: { email: email, app: 'kname' } })
+      .then(function (data) {
+        if (data && data.key) {
+          state.apiKey = data.key; // memory only — localStorage keeps just the anonymous ID
+          state.quotaMode = 'key';
+          if (typeof data.remaining === 'number') state.quotaRemaining = data.remaining;
+          renderQuota();
+          var keyBox = $('claim-key-box');
+          var keyInput = $('claim-key');
+          if (keyInput) keyInput.value = data.key;
+          if (keyBox) keyBox.hidden = false;
+        }
+      })
+      .catch(function (err) {
+        claimError(errorText(err && err.code, err && err.message));
+      })
+      .then(function () {
+        if (btn) { btn.disabled = false; btn.textContent = tr('claim.submit'); }
+      });
+  }
+
+  function copyClaimKey(btn) {
+    var keyInput = $('claim-key');
+    var key = keyInput ? keyInput.value : '';
+    if (!key) return;
+    function done() {
+      if (!btn) return;
+      var orig = btn.textContent;
+      btn.textContent = tr('res.copied');
+      window.setTimeout(function () { btn.textContent = orig; }, 1800);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(key).then(done).catch(function () { fallbackCopy(key); done(); });
+    } else { fallbackCopy(key); done(); }
+  }
+
+  function applyApiKey() {
+    var input = $('api-key-input');
+    var key = input ? input.value.trim() : '';
+    if (!key) return;
+    var prevKey = state.apiKey;
+    var prevMode = state.quotaMode;
+    var prevRemaining = state.quotaRemaining;
+    state.apiKey = key;
+    claimError('');
+    var note = $('claim-applied');
+    if (note) note.hidden = true;
+    loadQuota().then(function () {
+      state.quotaMode = 'key';
+      state.quotaUnavailable = false;
+      renderQuota();
+      if (note) { note.textContent = tr('claim.key.applied.toast'); note.hidden = false; }
+    }).catch(function (err) {
+      // Invalid/unreachable key: revert so later calls keep the old identity.
+      state.apiKey = prevKey;
+      state.quotaMode = prevMode;
+      state.quotaRemaining = prevRemaining;
+      if (err && (err.status === 401 || err.status === 403)) state.quotaUnavailable = false;
+      renderQuota();
+      claimError(errorText(err && err.code, err && err.message));
+    });
   }
 
   /* ------------------------------------------------------------------ results */
@@ -1752,8 +2118,8 @@
       normHangryeolPos(result.hangryeol_position) ||
       normHangryeolPos(state.last && state.last.opts && state.last.opts.hangryeol_pos) || 'first';
     var syllableTxt = syllable;
-    if (state.lang === 'en' && E.hangul && E.hangul.prettyRomanized) {
-      var rom = E.hangul.prettyRomanized(syllable);
+    if (state.lang === 'en') {
+      var rom = romSyllable(syllable);
       if (rom && rom !== syllable) syllableTxt = syllable + ' (' + rom + ')';
     }
     var line = pos === 'any'
@@ -1797,8 +2163,10 @@
     });
     out.push('</div>');
 
-    var termName = lang === 'en' ? (E.saju.JIE_EN[saju.month_term.name] || '') : saju.month_term.name;
-    var monthName = lang === 'en' ? (E.saju.JIE_MONTH_EN[saju.month_term.month] || '') : saju.month_term.month;
+    var jieEn = (state.meta && state.meta.jie_en) || {};
+    var jieMonthEn = (state.meta && state.meta.jie_month_en) || {};
+    var termName = lang === 'en' ? (jieEn[saju.month_term.name] || '') : saju.month_term.name;
+    var monthName = lang === 'en' ? (jieMonthEn[saju.month_term.month] || '') : saju.month_term.month;
     var termParts = [];
     if (termName) termParts.push(esc(termName) + (monthName ? ' (' + esc(monthName) + ')' : ''));
     if (saju.month_term.at) termParts.push(esc(saju.month_term.at) + ' KST');
@@ -2309,7 +2677,7 @@
         var line1, line2;
         if (lang === 'en') {
           var romReading = (h.reading || []).map(function (r) {
-            return (E.hangul && E.hangul.prettyRomanized) ? E.hangul.prettyRomanized(r) : '';
+            return romSyllable(r);
           }).filter(Boolean).join(', ');
           line1 = esc(h.meaning_en || '');
           line2 = esc(romReading);
@@ -2337,7 +2705,7 @@
 
   /* ------------------------------------------------------------------ name card / share */
 
-  var SITE_URL = 'https://andxor72.github.io/k-name-studio/';
+  var SITE_URL = 'https://kname.chorokong.com/';
   function selectedCandidate() {
     var cands = (state.last && state.last.result && state.last.result.candidates) || [];
     for (var i = 0; i < cands.length; i++) {
@@ -2522,7 +2890,12 @@
   function toggleLang() {
     state.lang = state.lang === 'ko' ? 'en' : 'ko';
     applyStaticI18n();
-    if (state.last) renderResults();
+    if (state.last) {
+      ensureRomanized(state.last.result).then(function () { renderResults(false); });
+      renderResults(false);
+    } else if (!$('results').hidden && $('claim-email') && (!$('claim-key-box') || $('claim-key-box').hidden)) {
+      showClaimPanel(); // not after a key is shown: it is displayed only once
+    }
   }
 
   function init() {
@@ -2534,6 +2907,12 @@
     $('name-form').addEventListener('submit', function (e) { e.preventDefault(); submitForm(); });
     $('sample-btn').addEventListener('click', function () { fillSample(); submitForm(); });
     $('surname').addEventListener('input', updateSurnameHint);
+    $('results').addEventListener('keydown', function (e) {
+      if (!e || e.key !== 'Enter') return;
+      var id = e.target && e.target.id;
+      if (id === 'claim-email') { e.preventDefault(); submitClaim(null); }
+      else if (id === 'api-key-input') { e.preventDefault(); applyApiKey(); }
+    });
     $('results').addEventListener('click', function (e) {
       var target = e && e.target;
       var btn = target && target.closest ? target.closest('[data-action]') : null;
@@ -2545,6 +2924,9 @@
         else if (action === 'show-more') showMore();
         else if (action === 'stamp-set') setStampOption(btn.getAttribute('data-stamp-key'), btn.getAttribute('data-stamp-value'));
         else if (action === 'save-stamp') saveStampPng();
+        else if (action === 'claim-submit') submitClaim(btn);
+        else if (action === 'claim-copy') copyClaimKey(btn);
+        else if (action === 'key-apply') applyApiKey();
         return;
       }
       // Clicking anywhere else on a candidate card selects that name too.
@@ -2578,6 +2960,9 @@
     });
     setMode('ko');
     applyStaticI18n();
+    clientId(); // mint + persist the anonymous ID on first open
+    loadMeta();
+    loadQuota().catch(function () { /* unavailable text already shown */ });
     if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
       try {
         document.fonts.ready.then(function () {
