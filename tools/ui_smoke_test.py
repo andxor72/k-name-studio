@@ -942,5 +942,26 @@ ctx.eval("document.getElementById('sample-btn').listeners.click();")
 check(ctx.eval("document.getElementById('gkorean-surname').value") == '',
       'global korean surname: sample resets dropdown to automatic')
 
+# P0-3 static checks (daily name, favorites, share, Issue #13)
+import os as _os
+_root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+def _read(rel):
+    with open(_os.path.join(_root, rel), encoding='utf-8') as f: return f.read()
+_idx = _read('index.html')
+check('id="daily-name"' in _idx and 'id="favorites"' in _idx, 'P0-3: daily/favorites sections present')
+_dn = _read('assets/daily-names.js')
+check(_dn.count('"mode": "ko"') == 60 and _dn.count('"mode": "global"') == 60,
+      'P0-3: daily name lists 60 + 60')
+check("kname-favorites-v1" in _read('assets/favorites.js'), 'P0-3: favorites separate storage key')
+_fav = _read('assets/favorites.js')
+check("closest('#lang-toggle')" in _fav and "closest('#lang-toggle')" in _read('assets/daily-name.js'),
+      'P0-3: language toggle re-render uses closest() so span clicks count')
+check("'♥ Saved'" in _fav and "'♡ Save'" in _fav, 'P0-3: favorite button labels localized in EN')
+check('.reading-lead' in _fav, 'P0-3: card favorite keeps the meaning lead text')
+_qr = _read('assets/qr.js')
+check('https://kname.chorokong.com/' in _qr and 'googlesyndication' not in _qr, 'P0-3: QR local fixed URL')
+for _n in ['daily-names.js', 'daily-name.js', 'favorites.js', 'qr.js', 'share-enhance.js']:
+    check('assets/' + _n in _idx, 'P0-3: script loaded ' + _n)
+
 print('\n%s' % ('ALL PASSED' if not fails else 'FAILED: %d' % len(fails)))
 sys.exit(1 if fails else 0)
