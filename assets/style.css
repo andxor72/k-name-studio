@@ -61,32 +61,6 @@ body {
 }
 .skip-link:focus { left: 8px; }
 
-/* ------------------------------------------------------------------ banner */
-
-.banner {
-  background: #1e1915;
-  color: #f3ece1;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.banner-inner {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-  gap: 4px 14px; padding: 9px 20px; text-align: center;
-}
-.banner-main { margin: 0; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.banner-main code {
-  font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-radius: 5px;
-  background: rgba(255, 255, 255, .12); color: #fff; letter-spacing: .01em;
-}
-.banner-main a { color: #ffd9b0; text-decoration: underline; text-underline-offset: 3px; }
-.banner-main a:hover { color: #fff; }
-.banner-dot { width: 7px; height: 7px; border-radius: 50%; background: #e0655a; display: inline-block; flex: none; }
-.banner-sub {
-  margin: 0; font-size: 11.5px; color: #c9bdb0;
-  padding: 1px 9px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; white-space: nowrap;
-}
-.banner-bottom { margin-top: 40px; }
-
 /* ------------------------------------------------------------------ header */
 
 .site-header {
@@ -416,6 +390,7 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
 .footer-saju a:hover { text-decoration-color: currentColor; }
 .footer-saju a::after { content: " ↗"; font-size: 11px; text-decoration: none; display: inline-block; }
 .footer-saju a:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; border-radius: 4px; }
+.footer-powered { margin-top: 4px; font-size: 11.5px; color: var(--muted); letter-spacing: .01em; }
 .noscript { margin: 20px; padding: 14px; background: var(--seal-soft); border-radius: 10px; }
 
 [hidden] { display: none !important; }
@@ -455,8 +430,6 @@ html[lang="en"] .lang-toggle .lang-en { background: var(--ink); color: #fff; }
   .score-track { width: 96px; }
   .bd-row { grid-template-columns: 86px 1fr 58px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); }
-  .banner { font-size: 12px; }
-  .banner-inner { padding: 8px 12px; }
 }
 
 @media (max-width: 400px) {

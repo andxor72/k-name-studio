@@ -119,8 +119,8 @@ def check(cond, label):
 check('K-Name Studio' in ctx.eval('document.title'), 'title set on init')
 with open(os.path.join(SITE, 'index.html'), encoding='utf-8') as f:
     index_html = f.read()
-check(index_html.count('?v=0.1.16') >= 4 and '?v=0.1.15' not in index_html and '?v=0.1.14' not in index_html and '?v=0.1.13' not in index_html,
-      'index.html: asset version query bumped to v=0.1.16')
+check(index_html.count('?v=0.1.17') >= 4 and '?v=0.1.16' not in index_html and '?v=0.1.15' not in index_html and '?v=0.1.14' not in index_html and '?v=0.1.13' not in index_html,
+      'index.html: asset version query bumped to v=0.1.17')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 
@@ -141,6 +141,31 @@ for needle in ["'nav.saju': '사주 스튜디오'", "'nav.saju': 'Saju Studio'",
                "'footer.saju': '사주 스튜디오", "'footer.saju': 'Saju Studio",
                "'nav.saju.title': '사주 스튜디오로 이동 (새 창)'", "'nav.saju.title': 'Open Saju Studio (new tab)'"]:
     check(needle in app_js, 'app.js: i18n entry ' + needle)
+
+# v0.1.17: top/bottom black banner removed, one small line in the footer, no personal Gmail
+with open(os.path.join(SITE, 'assets', 'style.css'), encoding='utf-8') as f:
+    style_css = f.read()
+check('banner' not in index_html, 'index.html: no banner markup (top or bottom) left')
+check('cgking72@gmail.com' not in index_html and 'mailto:' not in index_html,
+      'index.html: personal Gmail / mailto removed')
+check(index_html.count('Powered by k-name-skill') == 1
+      and '<p class="footer-powered" data-i18n="footer.powered">Powered by k-name-skill · 상업·API 문의</p>' in index_html,
+      'index.html: single small Powered by line in the footer')
+check('Powered by k-name-skill' in index_html
+      and index_html.index('footer-powered') > index_html.index('<footer class="site-footer">')
+      and index_html.index('footer-powered') < index_html.index('</footer>'),
+      'index.html: Powered by line sits inside the site footer')
+check("'banner.main'" not in app_js and "'banner.sub'" not in app_js,
+      'app.js: banner i18n keys removed')
+check("'footer.powered': 'Powered by k-name-skill · 상업·API 문의'" in app_js
+      and "'footer.powered': 'Powered by k-name-skill · Commercial & API inquiries'" in app_js,
+      'app.js: footer.powered i18n entries (ko/en)')
+check('.banner' not in style_css and '.footer-powered' in style_css,
+      'style.css: banner rules removed, footer-powered rule present')
+check('이름 하나가 인생의 결을 바로잡습니다.' in index_html,
+      'index.html: hero title kept')
+check('<option value="global" data-i18n="form.vibe.global">글로벌</option>' in index_html,
+      'index.html: global vibe option kept')
 check(ctx.eval("document.getElementById('surname-list').innerHTML.length") > 100, 'surname datalist filled')
 check('인명용 한자 543' in ctx.eval("document.getElementById('how-counts').textContent"), 'data counts rendered')
 
