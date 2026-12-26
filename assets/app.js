@@ -16,7 +16,7 @@
 
   var PAGE_SIZE = 5;
   var MAX_CANDIDATES = 20; // server caps count at 20
-  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' }, shownCount: PAGE_SIZE, selectedRank: 1, stamp: { shape: 'square', font: 'serif', text: 'hangul' }, sealAnimRank: null, quotaRemaining: null, quotaMode: 'trial', apiKey: '', meta: null, romanCache: {}, surnameHintCache: {}, hrCache: { byReading: {}, byChar: {} } };
+  var state = { mode: 'ko', lang: 'ko', last: null, busy: false, errorKey: null, errorField: null, errorCode: null, errorMessage: '', dtDraft: { birth: '', time: '' }, shownCount: PAGE_SIZE, selectedRank: 1, stamp: { shape: 'square', font: 'serif', text: 'hangul' }, sealAnimRank: null, quotaRemaining: null, quotaMode: 'trial', quotaUnavailable: false, apiKey: '', meta: null, romanCache: {}, surnameHintCache: {}, hrCache: { byReading: {}, byChar: {} } };
 
   /* ------------------------------------------------------------------ API client */
 
@@ -96,18 +96,26 @@
 
   function loadQuota() {
     return apiRequest('/v1/quota?app=kname').then(function (data) {
+      state.quotaUnavailable = false;
       if (data && typeof data.remaining === 'number') {
         state.quotaRemaining = data.remaining;
         state.quotaMode = data.mode || 'trial';
-        renderQuota();
       }
-    }).catch(function () { /* quota display stays in the checking state */ });
+      renderQuota();
+      return data;
+    }).catch(function (err) {
+      state.quotaUnavailable = true;
+      renderQuota();
+      throw err;
+    });
   }
 
   function renderQuota() {
     var el = $('quota-remaining');
     if (!el) return;
-    if (state.quotaRemaining === null || isNaN(state.quotaRemaining)) {
+    if (state.quotaUnavailable) {
+      el.textContent = tr('quota.unavailable');
+    } else if (state.quotaRemaining === null || isNaN(state.quotaRemaining)) {
       el.textContent = tr('quota.checking');
     } else if (state.quotaMode === 'key') {
       el.textContent = tf('quota.remaining.key', { n: state.quotaRemaining });
@@ -401,6 +409,7 @@
       'quota.remaining': '남은 무료 체험 {n}회',
       'quota.remaining.key': 'API 키 남은 횟수 {n}회',
       'quota.checking': '남은 무료 체험 확인 중…',
+      'quota.unavailable': '남은 횟수를 확인할 수 없습니다',
       'claim.title': '무료 체험 100회를 다 쓰셨습니다',
       'claim.desc': '이메일을 넣으면 무료 API 키(100회, 사주 스튜디오와 공용)를 바로 발급해 드립니다.',
       'claim.email': '이메일',
@@ -668,6 +677,7 @@
       'quota.remaining': 'Free trial remaining: {n}',
       'quota.remaining.key': 'API key remaining: {n}',
       'quota.checking': 'Checking remaining free trial…',
+      'quota.unavailable': 'Could not check the remaining count',
       'claim.title': 'You have used all 100 free trial calculations',
       'claim.desc': 'Enter your email and we will issue a free API key right away (100 calculations, shared with Saju Studio).',
       'claim.email': 'Email',
@@ -2009,12 +2019,27 @@
     var input = $('api-key-input');
     var key = input ? input.value.trim() : '';
     if (!key) return;
+    var prevKey = state.apiKey;
+    var prevMode = state.quotaMode;
+    var prevRemaining = state.quotaRemaining;
     state.apiKey = key;
-    state.quotaMode = 'key';
     claimError('');
     var note = $('claim-applied');
-    if (note) { note.textContent = tr('claim.key.applied.toast'); note.hidden = false; }
-    loadQuota();
+    if (note) note.hidden = true;
+    loadQuota().then(function () {
+      state.quotaMode = 'key';
+      state.quotaUnavailable = false;
+      renderQuota();
+      if (note) { note.textContent = tr('claim.key.applied.toast'); note.hidden = false; }
+    }).catch(function (err) {
+      // Invalid/unreachable key: revert so later calls keep the old identity.
+      state.apiKey = prevKey;
+      state.quotaMode = prevMode;
+      state.quotaRemaining = prevRemaining;
+      if (err && (err.status === 401 || err.status === 403)) state.quotaUnavailable = false;
+      renderQuota();
+      claimError(errorText(err && err.code, err && err.message));
+    });
   }
 
   /* ------------------------------------------------------------------ results */
@@ -2937,7 +2962,7 @@
     applyStaticI18n();
     clientId(); // mint + persist the anonymous ID on first open
     loadMeta();
-    loadQuota();
+    loadQuota().catch(function () { /* unavailable text already shown */ });
     if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
       try {
         document.fonts.ready.then(function () {

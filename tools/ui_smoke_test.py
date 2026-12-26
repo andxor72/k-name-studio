@@ -202,6 +202,14 @@ check('KNameEngine' not in app_js, 'app.js: no client engine reference remains')
 check('100회까지 무료 · 로그인 없음 · 이 사이트에서 100회(사주 스튜디오와 따로 셈)' in index_html,
       'index.html: 100-free / no-sign-up / per-site quota notice present')
 check('id="quota-remaining"' in index_html, 'index.html: remaining-quota element present')
+check('남은 횟수를 확인할 수 없습니다' in app_js and 'quotaUnavailable' in app_js,
+      'app.js: quota load failure shows unavailable text instead of checking forever')
+check('err.status === 401 || err.status === 403' in app_js and 'state.apiKey = prevKey' in app_js,
+      'app.js: invalid applied key (401/403) reverts to the previous identity')
+with open(os.path.join(SITE, 'README.md'), encoding='utf-8') as f:
+    readme_md = f.read()
+check('무료 API 키 발급 시 입력한 이메일이 API로 전송됩니다' in readme_md,
+      'README: privacy section notes claim email is sent to the API')
 check('Song+Myung' in index_html and 'Nanum+Brush+Script' in index_html and 'Noto+Serif+KR' in index_html,
       'index.html: Google Fonts (Noto Serif KR, Song Myung, Nanum Brush Script) linked')
 check(index_html.count('href="https://saju.chorokong.com/"') == 2,
