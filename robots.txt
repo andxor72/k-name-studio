@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://kname.chorokong.com/sitemap.xml
