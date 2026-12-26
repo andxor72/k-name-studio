@@ -106,6 +106,10 @@ CASES = [
     ('global', {'given': 'Sophia', 'surname': 'Parker', 'count': 5}),
     ('ko', {'surname': '김', 'hangryeol': '현', 'hangryeol_pos': 'any', 'count': 12}),
     ('ko', {'surname': '권', 'birth': '1990-05-17', 'count': 5}),  # disputed 81수리 51 (권다혜 정격 51)
+    # 글로벌(외국 이름풍) 분위기 확충 (2026-12-26): 남 39·여 41 · 한자 543자
+    ('ko', {'surname': '김', 'birth': '1990-05-17', 'gender': 'male', 'vibe': 'global', 'count': 20}),
+    ('ko', {'surname': '김', 'birth': '1990-05-17', 'gender': 'female', 'vibe': 'global', 'count': 20}),
+    ('ko', {'surname': '박', 'gender': 'male', 'vibe': 'global', 'script': 'hanja', 'count': 20}),
 ]
 
 fails = 0

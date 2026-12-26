@@ -34,7 +34,7 @@
       'nav.saju': '사주 스튜디오',
       'nav.saju.title': '사주 스튜디오로 이동 (새 창)',
       'hero.kicker': 'k-name-skill 라이브 데모',
-      'hero.title': '이름에는 계산이 있습니다.',
+      'hero.title': '이름 하나가 인생의 결을 바로잡습니다.',
       'hero.sub': '사주 오행, 음령오행, 영문 음소 음차, 인명용 한자, 원형이정 4격까지. k-name-skill의 4개의 뼈대 엔진이 브라우저 안에서 그대로 돌아가 한국 이름을 추천합니다.',
       'form.heading': '이름 추천 입력',
       'tab.ko': '한국인',
@@ -83,6 +83,7 @@
       'form.vibe.kpop': 'K-pop 스타',
       'form.vibe.royal': '전통·학자',
       'form.vibe.native': '순우리말',
+      'form.vibe.global': '글로벌',
       'form.script': '이름 종류',
       'form.script.any': '전체 (한자 + 순우리말)',
       'form.script.hanja': '한자 이름만',
@@ -189,6 +190,7 @@
       'res.hanja.fil': '필',
       'res.native.hint': '뜻 참고 글자',
       'res.native.note': '순우리말 이름입니다 — 한자 이름이 아니며, 글자는 뜻을 참고하라고 붙인 것입니다.',
+      'res.hangul_only.note': '한글 전용 이름입니다 — 인명용 한자표에 이 음의 한자가 없어 한자 없이 제시합니다(수리 4격 제외).',
       'res.source.curated': '큐레이션 이름',
       'res.source.native': '순우리말',
       'res.source.dynamic': '인명용 한자 조합',
@@ -271,7 +273,7 @@
       'nav.saju': 'Saju Studio',
       'nav.saju.title': 'Open Saju Studio (new tab)',
       'hero.kicker': 'k-name-skill live demo',
-      'hero.title': 'Every Korean name has a calculation.',
+      'hero.title': 'The right name sets the course of a life.',
       'hero.sub': 'Birth-date five elements, Korean sound-element harmony, English phonetic echo, inmyeong-yong Hanja and 4-grid numerology — the four-pillar engine of k-name-skill runs right here in your browser to recommend Korean names.',
       'form.heading': 'Name recommendation input',
       'tab.ko': 'Korean',
@@ -320,6 +322,7 @@
       'form.vibe.kpop': 'K-pop star',
       'form.vibe.royal': 'Royal scholar',
       'form.vibe.native': 'Pure Korean',
+      'form.vibe.global': 'Global',
       'form.script': 'Name script',
       'form.script.any': 'All (Hanja + pure Korean)',
       'form.script.hanja': 'Hanja names only',
@@ -426,6 +429,7 @@
       'res.hanja.fil': 'fil',
       'res.native.hint': 'Meaning reference',
       'res.native.note': 'This is a pure Korean name — not a Hanja name. The character is a meaning reference only.',
+      'res.hangul_only.note': 'A Hangul-only name — the inmyeong-yong Hanja table has no character for this syllable, so it is shown without Hanja (4-grid numerology excluded).',
       'res.source.curated': 'Curated name',
       'res.source.native': 'Pure Korean',
       'res.source.dynamic': 'Hanja composition',
@@ -770,6 +774,14 @@
         meaningSentence = '순우리말 ‘' + c.full_hangul + '’' + (mko ? ' — ‘' + mko + '’의 뜻을 담은 우리말 이름입니다' : ' — 우리말 이름입니다') + (c.hint_char ? '(뜻 참고 글자 ' + c.hint_char + ').' : '.');
         meaningLead = mko ? ('순우리말 ‘' + mko + '’') : ('순우리말 ‘' + c.full_hangul + '’');
       }
+    } else if (c.hangul_only) {
+      if (lang === 'en') {
+        meaningSentence = 'A Hangul-only name (' + (c.romanized || '') + ') — the inmyeong-yong Hanja table has no character for this syllable, so no Hanja is attached.';
+        meaningLead = 'Hangul-only name';
+      } else {
+        meaningSentence = '한글로만 쓰는 이름입니다 — 인명용 한자표에 이 음의 한자가 없어 한자를 붙이지 않았습니다.';
+        meaningLead = '한글 전용 이름';
+      }
     } else if (hanjaInfo.length) {
       if (lang === 'en') {
         var detailsEn = hanjaInfo.map(function (h, idx) {
@@ -874,6 +886,8 @@
       }
     } else if (c.is_native) {
       suriSentence = lang === 'en' ? 'This is a pure Korean name, so 4-grid numerology is not calculated from Hanja strokes.' : '순우리말 이름이라 수리 4격은 한자 획수로 계산하지 않습니다.';
+    } else if (c.hangul_only) {
+      suriSentence = lang === 'en' ? 'This is a Hangul-only name, so 4-grid numerology is not calculated from Hanja strokes.' : '한글 전용 이름이라 수리 4격은 한자 획수로 계산하지 않습니다.';
     } else {
       suriSentence = lang === 'en' ? 'The surname Hanja or its strokes are unconfirmed, so 4-grid numerology is not calculated.' : '성씨 한자·획수가 확정되지 않아 수리 4격은 계산하지 않았습니다.';
     }
@@ -884,9 +898,11 @@
     var shKo = soundHits.join('·');
     var shEn = soundHits.map(romSyllable).join(', ');
     if (lang === 'en') {
-      var first = (c.is_native || !hanjaInfo.length)
-        ? ('The name is a pure Korean word' + (c.meaning_en ? ' meaning "' + c.meaning_en + '"' : ''))
-        : ('The name carries the meanings of ' + chars.join('·') + ' (' + shortM.join(', ') + ')');
+      var first;
+      if (c.is_native) first = 'The name is a pure Korean word' + (c.meaning_en ? ' meaning "' + c.meaning_en + '"' : '');
+      else if (c.hangul_only) first = 'The name is a Hangul-only Korean name with no Hanja';
+      else if (!hanjaInfo.length) first = 'The name is a Korean name';
+      else first = 'The name carries the meanings of ' + chars.join('·') + ' (' + shortM.join(', ') + ')';
       if (!sj || !primary) {
         first += ' and keeps the five elements in balance.';
       } else if (hanjaHits.length || soundHits.length) {
@@ -908,19 +924,24 @@
           second = soundClauseEn + ', and ' + suriLeadEn + '.';
         } else if (c.is_native) {
           second = soundClauseEn + ', and 4-grid numerology is not calculated for a pure Korean name.';
+        } else if (c.hangul_only) {
+          second = soundClauseEn + ', and 4-grid numerology is not calculated for a Hangul-only name.';
         } else {
           second = soundClauseEn + ', and 4-grid numerology is skipped because the surname Hanja is unconfirmed.';
         }
       } else {
         if (suri) second = suri.good === 4 ? 'All 4 numerology grids are favourable.' : (suri.good === 0 ? 'None of the 4 numerology grids is favourable, so they stay a reference only.' : (suri.good + ' of the 4 numerology grids are favourable.'));
         else if (c.is_native) second = '4-grid numerology is not calculated for a pure Korean name.';
+        else if (c.hangul_only) second = '4-grid numerology is not calculated for a Hangul-only name.';
         else second = '4-grid numerology is skipped because the surname Hanja is unconfirmed.';
       }
       lead = first + ' ' + second;
     } else {
-      var s1a = (c.is_native || !hanjaInfo.length)
-        ? ('순우리말 ‘' + (c.meaning_ko || c.full_hangul) + '’의 뜻을 담고')
-        : ('한자 ' + chars.join('·') + '(' + huns.join('·') + ')의 뜻을 담고');
+      var s1a;
+      if (c.is_native) s1a = '순우리말 ‘' + (c.meaning_ko || c.full_hangul) + '’의 뜻을 담고';
+      else if (c.hangul_only) s1a = '한글 전용 이름 ‘' + c.full_hangul + '’이고';
+      else if (!hanjaInfo.length) s1a = '한국 이름 ‘' + c.full_hangul + '’이고';
+      else s1a = '한자 ' + chars.join('·') + '(' + huns.join('·') + ')의 뜻을 담고';
       var s1b;
       if (!sj || !primary) {
         s1b = '다섯 오행이 고르게 갖춰져 있습니다';
@@ -943,12 +964,15 @@
           s2 = soundStemKo + ', 수리 4격은 ' + suriLeadKo + '.';
         } else if (c.is_native) {
           s2 = soundStemKo + ', 수리 4격은 순우리말 이름이라 계산하지 않습니다.';
+        } else if (c.hangul_only) {
+          s2 = soundStemKo + ', 수리 4격은 한글 전용 이름이라 계산하지 않습니다.';
         } else {
           s2 = soundStemKo + ', 수리 4격은 성씨 한자 미확정으로 계산하지 않았습니다.';
         }
       } else {
         if (suri) s2 = (suri.good === 4 ? '수리 4격은 네 격 모두 길한 수입니다.' : (suri.good === 0 ? '수리 4격은 길한 수가 적어 참고 지표로만 봅니다.' : ('수리 4격은 네 격 가운데 ' + suri.good + '격이 길한 수입니다.')));
         else if (c.is_native) s2 = '수리 4격은 순우리말 이름이라 계산하지 않습니다.';
+        else if (c.hangul_only) s2 = '수리 4격은 한글 전용 이름이라 계산하지 않습니다.';
         else s2 = '수리 4격은 성씨 한자 미확정으로 계산하지 않았습니다.';
       }
       lead = s1a + ', ' + s1b + '. ' + s2;
@@ -961,6 +985,8 @@
         ? ('Pure Korean' + (c.meaning_en ? ' · "' + c.meaning_en + '"' : ''))
         : (c.meaning_ko ? '순우리말 · ‘' + c.meaning_ko + '’' : '순우리말');
       cardChars.push({ char: c.hint_char || '', text: refText });
+    } else if (c.hangul_only) {
+      cardChars.push({ char: '', text: lang === 'en' ? 'Hangul-only · no inmyeong-yong Hanja for this syllable' : '한글 전용 · 이 음의 인명용 한자 없음' });
     } else {
       hanjaInfo.forEach(function (h, idx) {
         var syl = given[idx] || '';
@@ -995,7 +1021,7 @@
         cardSummary.push('Sound · ' + chainEn + ' — ' + relEn);
       }
       if (suri) cardSummary.push('Numerology · ' + suri.good + '/4 good (' + [suri.nums.won, suri.nums.hyeong, suri.nums.i, suri.nums.jeong].join('·') + ')');
-      else cardSummary.push(c.is_native ? 'Numerology · not calculated (pure Korean)' : 'Numerology · skipped (surname Hanja unconfirmed)');
+      else cardSummary.push(c.is_native ? 'Numerology · not calculated (pure Korean)' : (c.hangul_only ? 'Numerology · not calculated (Hangul-only)' : 'Numerology · skipped (surname Hanja unconfirmed)'));
     } else {
       if (sj && primary) {
         var supKo = (hh && shKo) ? ('한자 ' + hh + ' + 소리 ' + shKo + ' 보완') : hh ? ('한자 ' + hh + ' 보완') : shKo ? ('소리 ' + shKo + ' 보완') : '직접 보완 없음';
@@ -1011,7 +1037,7 @@
         cardSummary.push('음령 · ' + chainKo + ' ' + relKo);
       }
       if (suri) cardSummary.push('수리 · ' + suri.parts.join(' · '));
-      else cardSummary.push(c.is_native ? '수리 · 순우리말이라 계산하지 않음' : '수리 · 성씨 한자 미확정으로 제외');
+      else cardSummary.push(c.is_native ? '수리 · 순우리말이라 계산하지 않음' : (c.hangul_only ? '수리 · 한글 전용이라 계산하지 않음' : '수리 · 성씨 한자 미확정으로 제외'));
     }
 
     return {
@@ -1918,7 +1944,7 @@
     return STAMP_FONTS[0];
   }
   function hasHanjaStamp(c) {
-    return !!(c && !c.is_native && c.full_hanja && String(c.full_hanja).replace(/\?/g, '').trim());
+    return !!(c && !c.is_native && !c.hangul_only && c.full_hanja && String(c.full_hanja).replace(/\?/g, '').trim());
   }
   function buildSealChars(c, textMode) {
     var chars = [];
@@ -2273,6 +2299,8 @@
           (nativeMeaning ? '<span class="hanja-sub">' + esc(nativeMeaning) + '</span>' : '') + '</span></span></div>';
       }
       out.push(nchip + '<p class="native-note">' + esc(t('res.native.note')) + '</p>');
+    } else if (c.hangul_only) {
+      out.push('<p class="native-note">' + esc(t('res.hangul_only.note')) + '</p>');
     } else if (c.hanja_info && c.hanja_info.length) {
       out.push('<p class="sub-head hanja-head">' + esc(t('res.hanja')) + '</p><div class="hanja-row">');
       c.hanja_info.forEach(function (h) {

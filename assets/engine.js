@@ -808,6 +808,8 @@
     var allNames = curated.concat(native);
     for (var ni = 0; ni < allNames.length; ni++) {
       var nm = allNames[ni];
+      // 글로벌 분위기 전용 이름은 음절 성별 편향에서 뺀다 — 다른 분위기의 동적 결과를 그대로 둔다.
+      if (nm.vibes && nm.vibes.indexOf('global') >= 0) continue;
       for (var ci = 0; ci < nm.hangul.length; ci++) {
         var s = nm.hangul.charAt(ci);
         if (!sylGender.has(s)) sylGender.set(s, new Set());
@@ -848,7 +850,8 @@
     kdrama: { title_ko: '드라마 주인공', title_en: 'K-drama lead', desc_ko: '또렷한 인상과 세련된 현대 감성', desc_en: 'A distinct impression with a refined, modern feel', tags: ['modern', 'classic'] },
     kpop: { title_ko: 'K-pop 스타', title_en: 'K-pop star', desc_ko: '선명하고 자신감 있는 현대적 감성', desc_en: 'A vivid, confident, modern feel', tags: ['modern'] },
     royal: { title_ko: '전통·학자', title_en: 'Royal scholar', desc_ko: '고전적이고 단정한 인상', desc_en: 'A classical, composed impression', tags: ['classic'] },
-    native: { title_ko: '순우리말', title_en: 'Pure Korean', desc_ko: '자연에서 온 순우리말 감성', desc_en: 'A pure Korean feel drawn from nature', tags: ['natural'] }
+    native: { title_ko: '순우리말', title_en: 'Pure Korean', desc_ko: '자연에서 온 순우리말 감성', desc_en: 'A pure Korean feel drawn from nature', tags: ['natural'] },
+    global: { title_ko: '글로벌', title_en: 'Global', desc_ko: '외국 이름처럼 들리는 감각적인 한국 이름', desc_en: 'Korean names that sound like international names', tags: [] }
   };
   // data.js native entries carry meaning_ko only; English glosses live here so
   // data.js stays a generated file. Unknown native names fall back to null.
@@ -1076,7 +1079,7 @@
     var i;
     for (i = 0; i < kb.curated.length; i++) {
       var nm = kb.curated[i];
-      out.push({ given: nm.hangul, hanja: nm.hanja.slice(), is_native: false, gender: nm.gender, vibes: nm.vibes.slice(), source: 'curated', romanized: nm.romanized });
+      out.push({ given: nm.hangul, hanja: nm.hanja.slice(), is_native: false, gender: nm.gender, vibes: nm.vibes.slice(), source: 'curated', romanized: nm.romanized, hangul_only: !nm.hanja.length });
     }
     for (i = 0; i < kb.native.length; i++) {
       var nt = kb.native[i];
@@ -1150,6 +1153,8 @@
     var curatedSyllables = new Set();
     for (var ci = 0; ci < kb.curated.length; ci++) {
       var hg = kb.curated[ci].hangul;
+      // 글로벌 분위기 전용 이름의 음절은 동적 조합에 넣지 않는다.
+      if (kb.curated[ci].vibes && kb.curated[ci].vibes.indexOf('global') >= 0) continue;
       for (var cj = 0; cj < hg.length; cj++) curatedSyllables.add(hg.charAt(cj));
     }
     var syllables = [];
@@ -1321,6 +1326,7 @@
     var curatedSyllables = new Set();
     for (var ci = 0; ci < kb.curated.length; ci++) {
       var hg = kb.curated[ci].hangul;
+      if (kb.curated[ci].vibes && kb.curated[ci].vibes.indexOf('global') >= 0) continue;
       for (var cj = 0; cj < hg.length; cj++) curatedSyllables.add(hg.charAt(cj));
     }
     var snSyl = ctx.surname ? ctx.surname.hangul : null;
@@ -1420,6 +1426,14 @@
     return out;
   }
 
+  // 글로벌 분위기(vibe === 'global')는 전용 큐레이션 이름만 제시한다 — 동적 한자 조합·순우리말은 거르고,
+  // 거른 뒤 비면(예: script === 'native') 원래 풀을 둔다.
+  function filterByGlobalVibe(pool, ctx) {
+    if (ctx.vibe !== 'global') return pool;
+    var g = pool.filter(function (c) { return (c.vibes || []).indexOf('global') >= 0; });
+    return g.length ? g : pool;
+  }
+
   function buildHangryeolPool(kb, ctx) {
     ctx.hangryeol_native_fallback = false;
     var base = curatedCandidates(kb);
@@ -1437,16 +1451,16 @@
     }
     if (ctx.script === 'native') {
       var nativeMatched = filterPool(kb, ctx, matched('native'), true);
-      if (nativeMatched.length) return nativeMatched;
+      if (nativeMatched.length) return filterByGlobalVibe(nativeMatched, ctx);
       // No pure Korean name fits the hangryeol position: fall back to Hanja
       // composition (curated matches + dynamic) and flag it for the warning.
       ctx.hangryeol_native_fallback = true;
-      return filterPool(kb, ctx, matched('curated').concat(hangryeolCandidates(kb, ctx)), true);
+      return filterByGlobalVibe(filterPool(kb, ctx, matched('curated').concat(hangryeolCandidates(kb, ctx)), true), ctx);
     }
     var pool = matched('curated');
     if (ctx.script === 'any') pool = pool.concat(matched('native'));
     pool = pool.concat(hangryeolCandidates(kb, ctx));
-    return filterPool(kb, ctx, pool, true);
+    return filterByGlobalVibe(filterPool(kb, ctx, pool, true), ctx);
   }
 
   function buildPool(kb, ctx) {
@@ -1458,13 +1472,14 @@
       var c = base[i];
       if (c.source === 'native' && ctx.script === 'hanja') continue;
       if (c.source === 'curated' && ctx.script === 'native') continue;
+      if (ctx.script === 'hanja' && c.hangul_only) continue;
       pool.push(c);
     }
     if (ctx.script !== 'native') {
       var dyn = dynamicCandidates(kb, ctx);
       for (var d = 0; d < dyn.length; d++) pool.push(dyn[d]);
     }
-    return filterPool(kb, ctx, pool, false);
+    return filterByGlobalVibe(filterPool(kb, ctx, pool, false), ctx);
   }
 
   // Best candidate score per surname over the pool's top 200, with the
@@ -1805,6 +1820,7 @@
     }
     var out = {
       given: cand.given, hanja: cand.hanja.slice(), is_native: cand.is_native,
+      hangul_only: !!cand.hangul_only,
       gender: cand.gender, vibes: cand.vibes, source: cand.source,
       score: pyRound(total, 1), score_max: 100, breakdown: breakdown, max: max,
       breakdown_100: breakdown100, max_100: max100, status: status, components: comps,
@@ -1824,6 +1840,7 @@
     var fullHangul = (sur ? sur.hangul : '') + given;
     var fullHanja;
     if (cand.hanja.length) fullHanja = ((sur && sur.hanja) ? sur.hanja : '?') + cand.hanja.join('');
+    else if (cand.hangul_only) fullHanja = ''; // 한글 전용 이름 — 성씨 한자만 남겨 한자 이름처럼 보이지 않게 한다
     else fullHanja = sur ? (sur.hanja || '') : '';
     var sRom, gRom;
     if (ctx.roman_style === 'revised') {
@@ -1970,6 +1987,17 @@
       warnings.push('순우리말 이름 — 한자 이름이 아님(hint_char는 뜻 참고용)');
       warningsEn.push('Pure Korean name — not a Hanja name (hint_char is a meaning reference only)');
     }
+    if (cand.hangul_only) {
+      var noHj = [];
+      for (var nhi = 0; nhi < given.length; nhi++) { if (!kb.syl_hanja.has(given.charAt(nhi))) noHj.push(given.charAt(nhi)); }
+      if (noHj.length) {
+        warnings.push("한글 전용 이름 — 인명용 한자표에 '" + noHj.join('·') + "' 음이 없어 한자 없이 제시합니다");
+        warningsEn.push('Hangul-only name — the inmyeong-yong Hanja table has no reading for this syllable, so it is shown without Hanja');
+      } else {
+        warnings.push('한글 전용 이름 — 한자 없이 제시합니다');
+        warningsEn.push('Hangul-only name — shown without Hanja');
+      }
+    }
     if (ctx.saju) {
       warnings.push('사주 오행은 간이 계산이며 용신을 확정하지 않음');
       warningsEn.push('Five-element balance is a simplified calculation and does not determine a yongsin');
@@ -2050,7 +2078,7 @@
       breakdown: c.breakdown, max: c.max, breakdown_100: c.breakdown_100, max_100: c.max_100,
       status: c.status,
       reasons: c.reasons, warnings: c.warnings, reasons_en: c.reasons_en, warnings_en: c.warnings_en,
-      source: c.source, is_native: c.is_native, hanja_info: hanjaInfo,
+      source: c.source, is_native: c.is_native, hangul_only: !!c.hangul_only, hanja_info: hanjaInfo,
       hangryeol_position: c.hangryeol_position || null,
       meaning_en: c.meaning_en || null, detail: c.detail || {}
     };
@@ -2235,7 +2263,7 @@
     var ctx = makeContext({
       mode: mode,
       gender: normOpt(o.gender, ['male', 'female', 'unisex'], null),
-      vibe: normOpt(o.vibe, ['kdrama', 'kpop', 'royal', 'native'], null),
+      vibe: normOpt(o.vibe, ['kdrama', 'kpop', 'royal', 'native', 'global'], null),
       script: normOpt(o.script, ['hanja', 'native', 'any'], 'any'),
       dialect: normOpt(o.dialect, ['mainstream', 'haerye'], 'mainstream'),
       pronunciation: normOpt(o.pronunciation, ['link', 'surface'], 'link'),
