@@ -165,6 +165,22 @@ check(len(res_g) > 5000, 'global results rendered')
 for needle in ['추천 한국 성씨', '윤', 'Sophia', 'Seo-bin', '사주 오행 분석']:
     check(needle in res_g, 'global result contains ' + needle)
 
+# P0-2 static checks (legal pages, ad slots, Issue #12)
+import os as _os
+_root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+def _read(rel):
+    with open(_os.path.join(_root, rel), encoding='utf-8') as f: return f.read()
+_idx = _read('index.html')
+check('cgking72@gmail.com' not in _idx, 'P0-2: personal gmail removed from index')
+for _p in ['terms', 'privacy', 'disclaimer', 'contact']:
+    check(_os.path.exists(_os.path.join(_root, _p, 'index.html')), 'P0-2: page exists /' + _p + '/')
+    check('href="/' + _p + '/"' in _idx, 'P0-2: footer link /' + _p + '/')
+_cfg = _read('assets/site-config.js')
+check("ga4MeasurementId: ''" in _cfg and "adsenseClient: ''" in _cfg and "contactEmail: ''" in _cfg,
+      'P0-2: site config IDs empty placeholders')
+check('data-ad-slot="result" hidden' in _idx, 'P0-2: result ad slot hidden container')
+check('data-ad-slot="content" hidden' in _read('terms/index.html'), 'P0-2: content ad slot on legal page')
+
 # error paths
 ctx.eval("document.querySelectorAll('.mode-tab')[0].listeners.click(); document.getElementById('surname').value=''; document.getElementById('name-form').listeners.submit({preventDefault:function(){}});")
 err = ctx.eval("document.getElementById('form-error').textContent")
