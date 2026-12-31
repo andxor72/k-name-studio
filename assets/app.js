@@ -128,7 +128,7 @@
 
       'footer.tag': 'k-name-skill 라이브 데모',
       'footer.saju': '사주 스튜디오 — 사주풀이 · 내 이름 진단 · 2027 운세 보기',
-      'footer.privacy': '모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정·저장 없음.',
+      'footer.privacy': '모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정 없음. 찜한 이름은 이 브라우저에만 저장됩니다.',
       'footer.disclaimer': E.engine.DISCLAIMER_KO,
       'footer.powered': 'Powered by k-name-skill · 상업·API 문의',
 
@@ -366,7 +366,7 @@
 
       'footer.tag': 'k-name-skill live demo',
       'footer.saju': 'Saju Studio — saju reading, name check, 2027 fortune',
-      'footer.privacy': 'Everything runs inside your browser. No server calls, no account, nothing stored.',
+      'footer.privacy': 'Everything runs inside your browser. No server calls, no account. Saved names stay in this browser only.',
       'footer.disclaimer': E.engine.DISCLAIMER_EN,
       'footer.powered': 'Powered by k-name-skill · Commercial & API inquiries',
 
