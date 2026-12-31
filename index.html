@@ -16,6 +16,7 @@
 <meta name="twitter:description" content="Add your name and birthday, get a Korean name — with the reasoning shown. Free live demo.">
 <meta name="twitter:image" content="https://kname.chorokong.com/assets/og-card.png">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/seo-pages.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700;900&family=Song+Myung&family=Nanum+Brush+Script&display=swap">
@@ -227,6 +228,9 @@
   <section id="results" class="results" aria-live="polite" hidden></section>
   <div class="ad-slot" data-ad-slot="result" hidden></div>
 
+  <section id="daily-name" class="daily-name" hidden></section>
+  <section id="favorites" class="favorites" hidden></section>
+
   <section id="how" class="how" aria-labelledby="how-title">
     <div class="section-head">
       <p class="section-kicker" data-i18n="how.kicker">How it works</p>
@@ -264,7 +268,7 @@
   <div class="wrap footer-inner">
     <p class="footer-brand"><span class="seal-mark seal-mark--small" aria-hidden="true">名</span> K-Name Studio <span class="footer-sep">·</span> <span data-i18n="footer.tag">k-name-skill 라이브 데모</span></p>
     <p id="footer-saju" class="footer-saju"><a href="https://saju.chorokong.com/" target="_blank" rel="noopener" data-i18n="footer.saju" data-i18n-title="nav.saju.title" title="사주 스튜디오로 이동 (새 창)">사주 스튜디오 — 사주풀이 · 내 이름 진단 · 2027 운세 보기</a></p>
-    <p data-i18n="footer.privacy">모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정·저장 없음.</p>
+    <p data-i18n="footer.privacy">모든 계산은 브라우저 안에서만 실행됩니다. 서버 전송·계정 없음. 찜한 이름은 이 브라우저에만 저장됩니다.</p>
     <p data-i18n="footer.disclaimer">이 도구는 한국어 이름과 전통 성명학 요소를 문화적으로 안내하는 참고 도구입니다. 작명·개명·운세 판단의 전문 조언이 아닙니다. 수리·오행 해석은 유파에 따라 다릅니다.</p>
     <p class="footer-powered" data-i18n="footer.powered">Powered by k-name-skill · 상업·API 문의</p>
     <nav class="footer-links" aria-label="법적 안내"><a href="/terms/">이용약관</a><a href="/privacy/">개인정보처리방침</a><a href="/disclaimer/">면책</a><a href="/contact/">문의</a></nav>
@@ -278,5 +282,10 @@
 <script src="assets/data.js?v=0.1.17"></script>
 <script src="assets/engine.js?v=0.1.17"></script>
 <script src="assets/app.js?v=0.1.17"></script>
+<script src="assets/daily-names.js"></script>
+<script src="assets/daily-name.js"></script>
+<script src="assets/favorites.js"></script>
+<script src="assets/qr.js"></script>
+<script src="assets/share-enhance.js"></script>
 </body>
 </html>
